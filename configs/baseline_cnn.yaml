@@ -1,0 +1,25 @@
+# Stage 4 baseline: small CNN trained from scratch (decided 2026-11-13).
+
+model: small_cnn
+seed: 42
+
+image:
+  resize_height: 256        # images are 512 px high; resize keeps the aspect ratio
+  crop_size: 224            # square crop: removes the 4:3 vs 16:9 aspect-ratio shortcut
+
+augmentation:               # training only; validation/test use a fixed center crop
+  random_crop: true
+  color_jitter: {brightness: 0.2, contrast: 0.2, saturation: 0.2, hue: 0.02}
+  horizontal_flip: false    # never: it would invert the driving side and mirror sign text
+
+training:
+  epochs: 30
+  batch_size: 64
+  learning_rate: 0.001      # AdamW, cosine decay to zero
+  weight_decay: 0.05
+  mixed_precision: true
+  num_workers: 2            # CPU processes decoding images, per loader (train and validation each
+                            # have their own). On Windows each one loads its own copy of PyTorch
+                            # (~2 GB): 8 + 8 exceeded the memory limit ("bad allocation").
+
+select_best_by: val_accuracy   # keep the weights of the epoch with the best validation accuracy

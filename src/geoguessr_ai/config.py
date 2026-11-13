@@ -13,6 +13,11 @@ def load_config(name: str = "data") -> dict:
         return yaml.safe_load(f)
 
 
+def load_country_codes() -> list[str]:
+    """Return the ISO codes of the project countries, in the order of configs/countries.yaml."""
+    return [c["code"] for c in load_config("countries")["countries"]]
+
+
 def project_path(relative: str) -> Path:
     """Turn a path from the config (e.g. 'data/raw') into an absolute path."""
     return PROJECT_ROOT / relative

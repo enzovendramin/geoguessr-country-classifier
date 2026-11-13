@@ -25,8 +25,21 @@ phases:
   p3: 5000
   p4: 10000
 
-test_images_per_country: 500
+# Sampling inside each country: simple random (natural distribution of the photos,
+# no geographic re-weighting). Decided 2026-11-13.
+sampling: simple_random
 
+test_images_per_country: 500     # drawn from the official test split
+
+# Validation is drawn from the official train split with the same separation rules
+# OSV-5M used between its train and test splits.
 validation:
-  images_per_country: null       # pending (open question 3)
-  group_column: quadtree_10_1000 # candidate grouping column (stage 2)
+  images_per_country: 500
+  buffer_km: 1.0                 # no train image closer than this to a validation image
+  exclude_same_sequence: true    # no Mapillary sequence shared by train and validation
+
+# Experiment A: same total budget as B (16 x 1000), split proportionally to the
+# original train frequency of the 16 countries, with a safety floor.
+experiment_a:
+  total_images: 16000
+  min_per_country: 200

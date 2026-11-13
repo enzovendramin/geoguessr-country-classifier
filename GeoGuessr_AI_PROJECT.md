@@ -1,8 +1,8 @@
 # GeoGuessr AI — Documento de projeto
 
-> **Status:** Etapas 0 (estrutura) e 1 (países) concluídas  
+> **Status:** Etapas 0 (estrutura), 1 (países) e 2 (manifestos) concluídas  
 > **Última atualização:** 2026-11-13  
-> **Próxima etapa:** Etapa 2, decidir as regras de amostragem e validação e gerar os manifestos.
+> **Próxima etapa:** Etapa 3, indexar os zips e baixar P0 + validação + teste.
 
 ## 1. Visão geral
 
@@ -38,7 +38,9 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Elegibilidade de país | ≥10.000 imagens no split oficial de treino **e** ≥500 no split oficial de teste | Definido |
 | Elegíveis | 38 países (de 225 no treino) | Reproduzido com `scripts/count_eligible_countries.py` em 2026-11-13 |
 | Limite máximo de treino | 10.000 imagens por país | Definido como teto, não obrigação de baixar tudo |
-| Seleção | Determinística, buscando cobertura geográfica dentro dos países | Critério exato pendente |
+| Seleção dentro de cada país | Sorteio simples com semente fixa (distribuição natural das fotos, sem reponderação geográfica) | Definido em 2026-11-13; reponderação pode ser revista depois |
+| Validação | 500 imagens/país do treino oficial; remove-se do treino tudo a <1 km de uma imagem de validação e toda sequência compartilhada (mesmas regras do OSV-5M entre treino e teste) | Definido em 2026-11-13 |
+| Experimento A | Proporcional à frequência original no treino, com piso de 200/país (hoje não acionado: mínimo = 231, AR) | Definido em 2026-11-13 |
 | Sequências | Aproveitar a deduplicação por sequência já feita no OSV-5M | Definido; verificar metadados se necessário |
 | Treino/teste | Preservar os splits oficiais e não usar imagens do teste para treinar | Definido |
 | Jogo | Imagens estáticas do teste; distribuição uniforme por país | Definido |
@@ -108,13 +110,19 @@ Os conjuntos maiores devem **conter** integralmente os menores, com seleção e 
 - Sempre avaliar com os **mesmos exemplos** para permitir comparações.
 - No jogo, sortear países uniformemente e depois uma imagem do país no teste reservado; não exibir metadados geográficos na entrada do modelo.
 
-**Pendente:** tamanho final da validação por país e regra operacional de separação espacial. O teto de 10.000 imagens/país refere-se às imagens efetivamente destinadas ao treinamento, além das reservadas para validação.
+**Definido (2026-11-13):**
+- **Validação:** 500 imagens por país (8.000 no total), sorteadas do split oficial de treino com distribuição natural, para imitar o teste.
+- **Separação:** depois de sortear a validação, sai do conjunto de treino toda imagem a menos de **1 km** de qualquer imagem de validação (de qualquer país, por causa das fronteiras) e toda imagem da **mesma sequência** Mapillary de uma imagem de validação. São as mesmas regras que o OSV-5M aplicou entre treino e teste. A separação por células, considerada antes, ficou desnecessária.
+- O teto de 10.000 imagens/país refere-se às imagens de treino, além das de validação.
+- **Custo da separação:** a zona de 1 km remove muitas imagens em países concentrados (AR perdeu 34% do conjunto de treino, ZA 27%, TR 28%). Mesmo assim, todos os países continuam com ≥27 mil imagens disponíveis, o suficiente para P4. Efeito colateral aceito: os bairros exatos das imagens de validação ficam sub-representados no treino.
+
+Os manifestos foram gerados por `scripts/build_manifests.py`, verificados por `scripts/verify_manifests.py` (todas as checagens passaram) e são reproduzíveis: uma nova geração produziu arquivos idênticos. A verificação também confirmou a regra do OSV-5M: nenhuma imagem de treino ou de validação está a menos de 1 km de uma imagem de teste.
 
 ### 3.4 Diversidade e redundância
 
 - O OSV-5M já reduz redundância por sequência Mapillary; não é necessário aplicar um segundo limite por sequência na primeira implementação.
 - Isso **não** garante cobertura geográfica uniforme dentro de cada país.
-- Antes do download, inspecionar a distribuição espacial das coordenadas e definir amostragem por células/regiões, se necessário.
+- **Decisão (2026-11-13):** a V1 usa sorteio simples dentro de cada país, ou seja, regiões com mais fotos (ex.: São Paulo) aparecem mais. Uma reponderação geográfica (ex.: peso pela raiz quadrada do tamanho da célula) fica como possível experimento futuro.
 - Manter identificação da imagem, país, latitude/longitude, split, semente de seleção e origem dos dados nos manifestos.
 - Os CSVs já trazem colunas úteis: `quadtree_10_1000` (célula espacial, candidata para amostragem diversa e para grupos da validação), `sequence` e `creator_id` (grupos que também podem causar vazamento entre treino e validação) e `drive_side` (útil só para **análise**, nunca como entrada do modelo).
 - **Atenção: `drive_side` tem erro no OSV-5M.** Todas as imagens do Reino Unido (GB) estão marcadas como mão direita (`0`), embora o país dirija pela esquerda; IE, JP, AU, IN etc. estão corretos (`1` = esquerda). Verificado em 2026-11-13. Para análises de sentido do trânsito, usar uma tabela própria por país em vez dessa coluna.
@@ -155,7 +163,13 @@ Os conjuntos maiores devem **conter** integralmente os menores, com seleção e 
 
 *Prior de treino* = fração de imagens de cada país no treino. Um modelo treinado com prior desigual tende a favorecer os países frequentes em imagens ambíguas, o que é prejudicial num jogo uniforme. Cada configuração será repetida com **3 sementes** para estimar a variação aleatória.
 
-**Importante:** a configuração A deve preservar representação mínima das 16 classes; a regra exata para o mínimo e a redistribuição do restante ainda precisa ser fixada antes do experimento. Não deixar uma classe ausente por sorteio.
+**Regra da configuração A (definida em 2026-11-13):** a alocação é proporcional à frequência de cada país no treino original, com um piso de 200 por país. Um país abaixo do piso recebe 200, e o restante é redistribuído proporcionalmente entre os outros; o arredondamento usa o método do maior resto, para somar exatamente 16.000. Com os 16 países atuais, o piso não é acionado:
+
+| US | FR | RU | JP | AU | BR | GB | ES | CA | TH | ZA | MX | PT | NZ | TR | AR |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6.776 | 1.346 | 1.236 | 1.163 | 901 | 782 | 765 | 537 | 469 | 416 | 297 | 297 | 287 | 253 | 244 | 231 |
+
+As imagens de A são o início da mesma fila embaralhada de cada país usada nas fases P, então A e P compartilham imagens.
 
 Após essa comparação, poderá ser estudada uma curva de aprendizado em conjuntos balanceados de 2k, 5k e 10k imagens/país. **Não confundir** ganho de quantidade de dados com ganho de balanceamento.
 
@@ -209,8 +223,8 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 
 - [x] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit. **Concluída em 2026-11-13.** O ambiente `.venv` reaproveita as bibliotecas já instaladas (`--system-site-packages`) para economizar disco; o `torchvision` com CUDA foi instalado dentro dele porque o global era só CPU. A verificação é feita com `scripts/check_environment.py`.
 - [x] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento. **Concluída em 2026-11-13.**
-- [ ] **Etapa 2 — Manifestos:** amostragem espacial por células `quadtree_10_1000`, validação separada por grupos, P0–P4 aninhados, teste fixo e `train_exp_a`, com semente fixa. *Pronto:* o script de verificação não acusa duplicatas, nenhuma célula fica dividida entre treino e validação, e o aninhamento e as contagens estão corretos.
-- [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste. *Pronto:* todas as imagens abrem sem erro.
+- [x] **Etapa 2 — Manifestos:** sorteio simples com semente fixa, validação separada por zona de 1 km e sequências, P0–P4 aninhados, teste fixo e `train_exp_a`. *Pronto:* o script de verificação não acusa duplicatas nem vazamento, e o aninhamento e as contagens estão corretos. **Concluída em 2026-11-13.**
+- [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro.
 - [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
 - [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
@@ -222,9 +236,9 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 ## 8. Perguntas ainda abertas
 
 1. ~~Quais serão os 16 países?~~ Resolvido em 2026-11-13 (ver 3.1).
-2. Qual regra de diversidade espacial adotaremos na seleção das imagens?
-3. Qual será o tamanho e a separação espacial do conjunto de validação?
-4. Qual mínimo por país impor no treino proporcional (experimento A)?
+2. ~~Qual regra de diversidade espacial adotaremos na seleção das imagens?~~ Sorteio simples na V1 (2026-11-13).
+3. ~~Qual será o tamanho e a separação espacial do conjunto de validação?~~ 500/país, zona de 1 km + sequências (2026-11-13).
+4. ~~Qual mínimo por país impor no treino proporcional (experimento A)?~~ Piso de 200 (2026-11-13).
 5. Após os experimentos iniciais, vale expandir o número de imagens por país?
 6. Qual técnica de heatmap é compatível com o modelo que for escolhido?
 7. Como medir se pistas de idioma, trânsito e Sol foram aprendidas implicitamente, antes de adicioná-las explicitamente?
@@ -248,6 +262,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Verificado que os países estão misturados entre os shards. Definidos o modo de download principal (`range`), o plano B (`full-zip`) e a política de armazenamento. Adicionado o braço "A + correção de prior" com 3 sementes. Seção 7 reescrita como etapas 0–6 com critérios de conclusão. |
 | 2026-11-13 | Etapa 0 concluída: repositório git, estrutura de pastas, `.venv`, `configs/data.yaml` e verificação do ambiente (GPU ok). CSVs movidos para `data/raw/`. |
 | 2026-11-13 | Etapa 1 concluída: 38 elegíveis reproduzidos; 16 países fixados em `configs/countries.yaml` (PL trocada por NZ). Encontrado erro na coluna `drive_side` do OSV-5M para GB. |
+| 2026-11-13 | Etapa 2 concluída. Decididos: sorteio simples dentro do país; validação de 500/país com zona de 1 km e exclusão de sequências; piso de 200 no experimento A. Manifestos gerados, verificados e reproduzíveis. |
 
 ---
 

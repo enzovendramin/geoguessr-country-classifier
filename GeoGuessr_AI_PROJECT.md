@@ -45,7 +45,7 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Treino/teste | Preservar os splits oficiais e não usar imagens do teste para treinar | Definido |
 | Jogo | Imagens estáticas do teste; distribuição uniforme por país | Definido |
 | Hardware | Local: RTX 3050 Laptop 6 GB (CUDA ok), 16 GB RAM, ~23 GB livres em disco. DCE solicitado via professor, ainda sujeito à autorização | Em andamento |
-| Download das imagens | Modo principal: leitura parcial remota dos zips do Hugging Face (`range`). Plano B: baixar um zip por vez, extrair o necessário e apagar (`full-zip`). Ver 3.5 | Verificado em teste (2026-11-13) |
+| Download das imagens | Leitura parcial remota dos zips do Hugging Face (*range requests*), uma requisição por imagem. Ver 3.5 | Em uso desde 2026-11-13 |
 | Armazenamento local | Guardar imagens + manifestos (+ código no git). CSVs brutos e índice podem ser apagados depois de gerar e verificar **todos** os manifestos | Definido |
 | Métrica top-3 | Incluir top-3 accuracy nas métricas | Definido |
 | Foco do desenvolvimento | Construir e aprimorar um modelo principal, não fazer benchmark exaustivo de arquiteturas | Definido |
@@ -133,11 +133,10 @@ Os manifestos foram gerados por `scripts/build_manifests.py`, verificados por `s
 - No Hugging Face, as imagens estão em zips: **98 shards de treino** (~2,5 GB cada, ~246 GB no total) e **5 de teste** (~9,4 GB). O dataset completo tem ~259 GB, o que é inviável no disco local.
 - Os zips usam armazenamento **sem compressão**, e cada imagem se chama `<id>.jpg` (ex.: `04/166123845401875.jpg`). As imagens têm ~44 KB em média e 682×512 px na amostra testada.
 - **Os países estão misturados aleatoriamente entre os shards.** Em dois zips do teste, as proporções por país são praticamente iguais às do teste inteiro (EUA ~11,4%, Rússia ~7,1%…). Logo, qualquer subconjunto exige imagens de **todos** os shards. Isso foi verificado no teste; confirmar no treino durante a indexação.
-- **Modo principal (`range`):** abrir os zips remotamente com `huggingface_hub.HfFileSystem` + `zipfile`, que fazem *HTTP range requests* (pedidos de apenas um trecho de bytes do arquivo), e ler apenas as imagens do manifesto. Em teste, listar um shard levou ~1,6 s e ler 5 imagens levou ~0,4 s.
-- Fluxo: (1) indexar uma vez o diretório central (o "sumário" no fim de cada zip) de todos os shards, gerando um mapa `id → shard`; (2) baixar só os IDs de cada fase, com vários pedidos em paralelo.
-- Riscos do modo `range`: limite de pedidos do servidor (*rate limit*), latência por pedido e dependência de internet em cada fase. Mitigação: novas tentativas com espera crescente, retomada de downloads interrompidos e o plano B.
-- **Plano B (`full-zip`):** baixar um shard por vez (~2,5 GB temporários), extrair as imagens do manifesto e apagar o zip. Para P2, custaria ~246 GB de tráfego para aproveitar ~0,65% de cada zip. Se usado, gerar antes os manifestos de todas as fases para fazer uma única passada.
-- Os dois modos produzem a mesma saída, para que as etapas seguintes não dependam do modo escolhido.
+- **Método:** *HTTP range requests* (pedidos de apenas um trecho de bytes do arquivo), lendo só as imagens dos manifestos.
+- Fluxo: (1) indexar uma vez o diretório central (o "sumário" no fim de cada zip) de todos os shards, gerando um mapa `id → (shard, posição, tamanho)` (`scripts/build_shard_index.py`); (2) baixar só os IDs de cada fase, com vários pedidos em paralelo (`scripts/download_images.py`). O endereço de CDN de cada zip é resolvido uma vez e reaproveitado, para não sobrecarregar o Hub.
+- Riscos: limite de pedidos do servidor (*rate limit*), latência por pedido e dependência de internet em cada fase. Mitigação: novas tentativas com espera crescente e retomada de downloads interrompidos.
+- A alternativa de baixar zips inteiros (~246 GB de tráfego para P2) foi descartada em 2026-11-13.
 - Espaço estimado: P0 ≈ 140 MB, P1 ≈ 700 MB, P2 ≈ 1,4 GB, P4 ≈ 7 GB, teste fixo ≈ 350 MB.
 - As URLs `thumb_original_url` dos CSVs são links temporários do CDN, provavelmente expirados. Não usá-las.
 - Licença: CC-BY-SA 4.0 (imagens do Mapillary).
@@ -225,7 +224,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [x] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit. **Concluída em 2026-11-13.** O ambiente `.venv` reaproveita as bibliotecas já instaladas (`--system-site-packages`) para economizar disco; o `torchvision` com CUDA foi instalado dentro dele porque o global era só CPU. A verificação é feita com `scripts/check_environment.py`.
 - [x] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento. **Concluída em 2026-11-13.**
 - [x] **Etapa 2 — Manifestos:** sorteio simples com semente fixa, validação separada por zona de 1 km e sequências, P0–P4 aninhados, teste fixo e `train_exp_a`. *Pronto:* o script de verificação não acusa duplicatas nem vazamento, e o aninhamento e as contagens estão corretos. **Concluída em 2026-11-13.**
-- [x] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro. **Concluída em 2026-11-13.** Índice: 176.000 imagens dos manifestos encontradas nos zips (5 MB, 58 s). Download no modo `range`: 19.200 imagens, 854 MB, ~7,5 min, 0 falhas, tráfego igual ao tamanho das imagens; `scripts/verify_images.py` confirmou que todas abrem. O modo `full-zip` foi escrito, mas **ainda não foi testado**.
+- [x] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py`; baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro. **Concluída em 2026-11-13.** Índice: 176.000 imagens dos manifestos encontradas nos zips (5 MB, 58 s). Download: 19.200 imagens, 854 MB, ~7,5 min, 0 falhas, tráfego igual ao tamanho das imagens; `scripts/verify_images.py` confirmou que todas abrem.
   - Resoluções: todas com 512 px de altura; larguras principais 682 (4:3) e 910 (16:9). A proporção 4:3 é mais frequente no teste (51%) do que no P0 (44%). Cuidado na Etapa 4: a proporção da imagem pode variar por país (tipo de câmera) e virar um "atalho" para o modelo. Considerar recorte quadrado.
 - [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
 - [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
@@ -266,6 +265,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Etapa 1 concluída: 38 elegíveis reproduzidos; 16 países fixados em `configs/countries.yaml` (PL trocada por NZ). Encontrado erro na coluna `drive_side` do OSV-5M para GB. |
 | 2026-11-13 | Etapa 2 concluída. Decididos: sorteio simples dentro do país; validação de 500/país com zona de 1 km e exclusão de sequências; piso de 200 no experimento A. Manifestos gerados, verificados e reproduzíveis. |
 | 2026-11-13 | Etapa 3 concluída: índice `id → shard` e download por *range requests* de P0 + validação + teste (19.200 imagens, 854 MB, 0 falhas). |
+| 2026-11-13 | Removido o modo de download por zip inteiro (plano B), que não foi usado nem testado. |
 
 ---
 

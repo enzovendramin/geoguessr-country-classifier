@@ -1,39 +1,29 @@
 """Stage 3b: download the images listed in one or more manifests into data/images/<id>.jpg.
 
-Modes
------
-  range    (default) one HTTP range request per image, only the image's own bytes travel.
-  full-zip (plan B)  download one whole zip at a time (~2.5 GB, temporary), extract the
-                     wanted images, delete the zip. Use only if `range` is blocked or too slow.
-
-Both modes write the same files. Images already on disk with the right size are skipped,
-so an interrupted run can simply be restarted. Every image is fully decoded with PIL
-before being saved, so corrupt files never reach the disk.
+One HTTP range request per image: only the image's own bytes travel, never whole zips.
+Images already on disk with the right size are skipped, so an interrupted run can simply
+be restarted. Every image is fully decoded with PIL before being saved, so corrupt files
+never reach the disk.
 
 Usage examples:
   python scripts/download_images.py train_p0 val test
   python scripts/download_images.py train_p1 --workers 16
-  python scripts/download_images.py train_p0 --mode full-zip
 """
 
 import argparse
 import io
 import os
-import shutil
 import sys
 import threading
 import time
-import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import PurePosixPath
 
 import pandas as pd
-from huggingface_hub import hf_hub_download
 from PIL import Image
 from tqdm import tqdm
 
 from geoguessr_ai.config import load_config, project_path
-from geoguessr_ai.osv5m import REPO_ID, ShardReader
+from geoguessr_ai.osv5m import ShardReader
 
 
 def check_image(data: bytes) -> None:
@@ -49,7 +39,7 @@ def save(path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def download_range(rows: pd.DataFrame, images_dir, workers: int) -> tuple[list, int]:
+def download(rows: pd.DataFrame, images_dir, workers: int) -> tuple[list, int]:
     local = threading.local()
     readers = []
 
@@ -70,30 +60,10 @@ def download_range(rows: pd.DataFrame, images_dir, workers: int) -> tuple[list, 
     return failures, sum(r.bytes_transferred for r in readers)
 
 
-def download_full_zip(rows: pd.DataFrame, images_dir, tmp_dir) -> tuple[list, int]:
-    failures, transferred = [], 0
-    for shard, group in rows.groupby("shard"):
-        print(f"{shard}: downloading whole zip for {len(group)} images...")
-        zip_path = hf_hub_download(REPO_ID, shard, repo_type="dataset", local_dir=tmp_dir)
-        transferred += os.path.getsize(zip_path)
-        with zipfile.ZipFile(zip_path) as z:
-            names = {PurePosixPath(n).stem: n for n in z.namelist() if n.endswith(".jpg")}
-            for row in group.itertuples(index=False):
-                try:
-                    data = z.read(names[row.id])
-                    check_image(data)
-                    save(images_dir / f"{row.id}.jpg", data)
-                except Exception as exc:  # noqa: BLE001 - record and continue
-                    failures.append((row.id, repr(exc)))
-        shutil.rmtree(tmp_dir, ignore_errors=True)  # delete the zip right away
-    return failures, transferred
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifests", nargs="+", help="manifest names, e.g. train_p0 val test")
-    parser.add_argument("--mode", choices=["range", "full-zip"], default="range")
-    parser.add_argument("--workers", type=int, default=16, help="parallel requests (range mode)")
+    parser.add_argument("--workers", type=int, default=16, help="parallel requests")
     args = parser.parse_args()
 
     cfg = load_config("data")
@@ -116,13 +86,10 @@ def main() -> int:
     done = pd.Series([already_ok(i, s) for i, s in zip(rows["id"], rows["size"])], index=rows.index)
     todo = rows[~done]
     print(f"{len(ids):,} images requested | {done.sum():,} already on disk | {len(todo):,} to download "
-          f"(~{todo['size'].sum() / 1024**2:.0f} MB) | mode: {args.mode}")
+          f"(~{todo['size'].sum() / 1024**2:.0f} MB)")
 
     start = time.time()
-    if args.mode == "range":
-        failures, transferred = download_range(todo, images_dir, args.workers)
-    else:
-        failures, transferred = download_full_zip(todo, images_dir, project_path("data/tmp_zips"))
+    failures, transferred = download(todo, images_dir, args.workers)
     elapsed = time.time() - start
 
     print(f"\nDone in {elapsed / 60:.1f} min | transferred {transferred / 1024**2:.0f} MB | "

@@ -93,6 +93,7 @@ Os conjuntos maiores devem **conter** integralmente os menores, com seleção e 
 - Antes do download, inspecionar a distribuição espacial das coordenadas e definir amostragem por células/regiões, se necessário.
 - Manter identificação da imagem, país, latitude/longitude, split, semente de seleção e origem dos dados nos manifestos.
 - Os CSVs já trazem colunas úteis: `quadtree_10_1000` (célula espacial, candidata para amostragem diversa e para grupos da validação), `sequence` e `creator_id` (grupos que também podem causar vazamento entre treino e validação) e `drive_side` (útil só para **análise**, nunca como entrada do modelo).
+- **Atenção: `drive_side` tem erro no OSV-5M.** Todas as imagens do Reino Unido (GB) estão marcadas como mão direita (`0`), embora o país dirija pela esquerda; IE, JP, AU, IN etc. estão corretos (`1` = esquerda). Verificado em 2026-11-13. Para análises de sentido do trânsito, usar uma tabela própria por país em vez dessa coluna.
 
 ### 3.5 Obtenção das imagens (verificado em 2026-11-13)
 

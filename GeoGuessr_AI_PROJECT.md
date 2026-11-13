@@ -1,8 +1,8 @@
 # GeoGuessr AI — Documento de projeto
 
-> **Status:** Planejamento / escopo V1 em validação  
+> **Status:** Etapa 0 (estrutura do projeto) concluída  
 > **Última atualização:** 2026-11-13  
-> **Próxima etapa:** validar este documento e escolher os 16 países. **A implementação ainda não foi iniciada.**
+> **Próxima etapa:** Etapa 1, escolher e fixar os 16 países.
 
 ## 1. Visão geral
 
@@ -182,7 +182,7 @@ Uma foto isolada pode não permitir identificar o idioma, o sentido do trânsito
 
 As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário depois, para fine-tuning e conjuntos grandes.
 
-- [ ] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit.
+- [x] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit. **Concluída em 2026-11-13.** O ambiente `.venv` reaproveita as bibliotecas já instaladas (`--system-site-packages`) para economizar disco; o `torchvision` com CUDA foi instalado dentro dele porque o global era só CPU. A verificação é feita com `scripts/check_environment.py`.
 - [ ] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento.
 - [ ] **Etapa 2 — Manifestos:** amostragem espacial por células `quadtree_10_1000`, validação separada por grupos, P0–P4 aninhados, teste fixo e `train_exp_a`, com semente fixa. *Pronto:* o script de verificação não acusa duplicatas, nenhuma célula fica dividida entre treino e validação, e o aninhamento e as contagens estão corretos.
 - [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste. *Pronto:* todas as imagens abrem sem erro.
@@ -221,6 +221,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Atualizado o plano de modelos: CNN própria inicial, breve seleção de candidatos e foco posterior no modelo escolhido; acesso ao DCE em solicitação. Adicionados heatmaps e estudo de pistas de jogadores como extensões futuras. |
 | 2026-11-13 | Adicionada top-3 accuracy. Verificado o formato de download do OSV-5M e definida a leitura parcial remota dos zips (seção 3.5). Registrado o hardware local. |
 | 2026-11-13 | Verificado que os países estão misturados entre os shards. Definidos o modo de download principal (`range`), o plano B (`full-zip`) e a política de armazenamento. Adicionado o braço "A + correção de prior" com 3 sementes. Seção 7 reescrita como etapas 0–6 com critérios de conclusão. |
+| 2026-11-13 | Etapa 0 concluída: repositório git, estrutura de pastas, `.venv`, `configs/data.yaml` e verificação do ambiente (GPU ok). CSVs movidos para `data/raw/`. |
 
 ---
 

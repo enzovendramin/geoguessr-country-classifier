@@ -1,8 +1,8 @@
 # GeoGuessr AI — Documento de projeto
 
-> **Status:** Etapas 0 (estrutura), 1 (países) e 2 (manifestos) concluídas  
+> **Status:** preparação dos dados concluída (Etapas 0–3)  
 > **Última atualização:** 2026-11-13  
-> **Próxima etapa:** Etapa 3, indexar os zips e baixar P0 + validação + teste.
+> **Próxima etapa:** Etapa 4, baseline (CNN do zero) com P0 e depois P1.
 
 ## 1. Visão geral
 
@@ -225,7 +225,8 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [x] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit. **Concluída em 2026-11-13.** O ambiente `.venv` reaproveita as bibliotecas já instaladas (`--system-site-packages`) para economizar disco; o `torchvision` com CUDA foi instalado dentro dele porque o global era só CPU. A verificação é feita com `scripts/check_environment.py`.
 - [x] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento. **Concluída em 2026-11-13.**
 - [x] **Etapa 2 — Manifestos:** sorteio simples com semente fixa, validação separada por zona de 1 km e sequências, P0–P4 aninhados, teste fixo e `train_exp_a`. *Pronto:* o script de verificação não acusa duplicatas nem vazamento, e o aninhamento e as contagens estão corretos. **Concluída em 2026-11-13.**
-- [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro.
+- [x] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro. **Concluída em 2026-11-13.** Índice: 176.000 imagens dos manifestos encontradas nos zips (5 MB, 58 s). Download no modo `range`: 19.200 imagens, 854 MB, ~7,5 min, 0 falhas, tráfego igual ao tamanho das imagens; `scripts/verify_images.py` confirmou que todas abrem. O modo `full-zip` foi escrito, mas **ainda não foi testado**.
+  - Resoluções: todas com 512 px de altura; larguras principais 682 (4:3) e 910 (16:9). A proporção 4:3 é mais frequente no teste (51%) do que no P0 (44%). Cuidado na Etapa 4: a proporção da imagem pode variar por país (tipo de câmera) e virar um "atalho" para o modelo. Considerar recorte quadrado.
 - [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
 - [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
@@ -264,6 +265,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Etapa 0 concluída: repositório git, estrutura de pastas, `.venv`, `configs/data.yaml` e verificação do ambiente (GPU ok). CSVs movidos para `data/raw/`. |
 | 2026-11-13 | Etapa 1 concluída: 38 elegíveis reproduzidos; 16 países fixados em `configs/countries.yaml` (PL trocada por NZ). Encontrado erro na coluna `drive_side` do OSV-5M para GB. |
 | 2026-11-13 | Etapa 2 concluída. Decididos: sorteio simples dentro do país; validação de 500/país com zona de 1 km e exclusão de sequências; piso de 200 no experimento A. Manifestos gerados, verificados e reproduzíveis. |
+| 2026-11-13 | Etapa 3 concluída: índice `id → shard` e download por *range requests* de P0 + validação + teste (19.200 imagens, 854 MB, 0 falhas). |
 
 ---
 

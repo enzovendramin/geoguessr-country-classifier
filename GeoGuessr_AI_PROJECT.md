@@ -1,8 +1,8 @@
 # GeoGuessr AI — Documento de projeto
 
-> **Status:** preparação dos dados concluída (Etapas 0–3)  
+> **Status:** Etapas 0–4 concluídas (baseline: 47,8% na validação)  
 > **Última atualização:** 2026-11-13  
-> **Próxima etapa:** Etapa 4, baseline (CNN do zero) com P0 e depois P1.
+> **Próxima etapa:** analisar o baseline em detalhe; depois Etapa 5 (modelos pré-treinados).
 
 ## 1. Visão geral
 
@@ -226,7 +226,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [x] **Etapa 2 — Manifestos:** sorteio simples com semente fixa, validação separada por zona de 1 km e sequências, P0–P4 aninhados, teste fixo e `train_exp_a`. *Pronto:* o script de verificação não acusa duplicatas nem vazamento, e o aninhamento e as contagens estão corretos. **Concluída em 2026-11-13.**
 - [x] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py`; baixar P0 + validação + teste (~19 mil imagens, ~840 MB). *Pronto:* todas as imagens abrem sem erro. **Concluída em 2026-11-13.** Índice: 176.000 imagens dos manifestos encontradas nos zips (5 MB, 58 s). Download: 19.200 imagens, 854 MB, ~7,5 min, 0 falhas, tráfego igual ao tamanho das imagens; `scripts/verify_images.py` confirmou que todas abrem.
   - Resoluções: todas com 512 px de altura; larguras principais 682 (4:3) e 910 (16:9). A proporção 4:3 é mais frequente no teste (51%) do que no P0 (44%). Cuidado na Etapa 4: a proporção da imagem pode variar por país (tipo de câmera) e virar um "atalho" para o modelo. Considerar recorte quadrado.
-- [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
+- [x] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação. **Concluída em 2026-11-14.** CNN de 1,18 M de parâmetros, 224×224 com recorte quadrado, sem espelhamento, 30 épocas, 2 workers por carregador (8+8 estourava a memória do Windows). **Resultado em P1 (validação, melhor época 27):** accuracy **47,8%**, top-3 **72,4%**, macro-F1 **0,474** (acaso: 6,25%). Sem overfitting (treino 47,5% ≈ validação 47,7% ao final). Detalhes em `outputs/runs/2026-11-14_baseline_cnn_p1/`. Análise detalhada pendente.
 - [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
 - [ ] Analisar resultados antes de decidir expansão (P3/P4, fine-tuning no DCE).

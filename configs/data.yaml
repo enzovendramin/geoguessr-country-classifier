@@ -1,0 +1,32 @@
+# Data selection rules. Source of truth: GeoGuessr_AI_PROJECT.md (sections 2 and 3).
+# Changing anything here invalidates previously generated manifests.
+
+seed: 42
+
+paths:
+  raw_dir: data/raw            # train.csv, test.csv (OSV-5M metadata)
+  manifests_dir: data/manifests
+  index_dir: data/index        # id -> shard mapping
+  images_dir: data/images
+  outputs_dir: outputs
+
+eligibility:
+  min_train_images: 10000
+  min_test_images: 500
+
+num_countries: 16
+countries_file: configs/countries.yaml   # created in stage 1
+
+# Training images per country. Each phase contains the previous one (nested).
+phases:
+  p0: 200
+  p1: 1000
+  p2: 2000
+  p3: 5000
+  p4: 10000
+
+test_images_per_country: 500
+
+validation:
+  images_per_country: null       # pending (open question 3)
+  group_column: quadtree_10_1000 # candidate grouping column (stage 2)

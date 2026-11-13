@@ -1,0 +1,22 @@
+# Data and generated outputs (large files, never versioned)
+data/
+outputs/
+*.npy
+*.pt
+*.pth
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

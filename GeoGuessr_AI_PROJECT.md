@@ -1,0 +1,227 @@
+# GeoGuessr AI — Documento de projeto
+
+> **Status:** Planejamento / escopo V1 em validação  
+> **Última atualização:** 2026-11-13  
+> **Próxima etapa:** validar este documento e escolher os 16 países. **A implementação ainda não foi iniciada.**
+
+## 1. Visão geral
+
+Desenvolver um modelo de *computer vision* capaz de **identificar o país de uma imagem estática de rua** e disponibilizá-lo em um jogo próprio, inspirado no GeoGuessr, para comparar palpites humanos e do modelo.
+
+O objetivo da V1 é construir um projeto **reprodutível e incremental**, que funcione com um subconjunto pequeno de imagens e permita aumentar o volume de dados depois sem redesenhar o pipeline.
+
+### Dentro do escopo da V1
+
+- Classificação entre um conjunto fechado de **16 países**.
+- Treino e avaliação com imagens do **OpenStreetView-5M (OSV-5M)**.
+- Jogo simples com imagens estáticas do conjunto de teste.
+- Comparação controlada entre distribuição de treino proporcional à original e distribuição balanceada.
+- Expansão progressiva do número de imagens por país.
+
+### Fora do escopo da V1
+
+- Prever latitude e longitude.
+- Navegar/caminhar entre imagens; panoramas 360°.
+- Reconhecer explicitamente idioma, placas, postes ou outras pistas.
+- Agente autônomo e integração com partidas online do GeoGuessr.
+- Treinar grandes modelos do zero.
+- Heatmaps explicativos e detecção explícita de pistas (planejados para versões posteriores, não obrigatórios na V0).
+
+## 2. Decisões tomadas
+
+| Área | Decisão | Situação |
+|---|---|---|
+| Dataset | OSV-5M | Definido para V1 |
+| Tarefa | Classificação multiclasse de país por imagem | Definido |
+| Número de países | 16 na V1, escolhidos entre os elegíveis | Quantidade definida; lista pendente |
+| Elegibilidade de país | ≥10.000 imagens no split oficial de treino **e** ≥500 no split oficial de teste | Definido |
+| Elegíveis segundo análise anterior | 38 países | A confirmar/reproduzir com os CSVs na implementação |
+| Limite máximo de treino | 10.000 imagens por país | Definido como teto, não obrigação de baixar tudo |
+| Seleção | Determinística, buscando cobertura geográfica dentro dos países | Critério exato pendente |
+| Sequências | Aproveitar a deduplicação por sequência já feita no OSV-5M | Definido; verificar metadados se necessário |
+| Treino/teste | Preservar os splits oficiais e não usar imagens do teste para treinar | Definido |
+| Jogo | Imagens estáticas do teste; distribuição uniforme por país | Definido |
+| Hardware | Local: RTX 3050 Laptop 6 GB (CUDA ok), 16 GB RAM, ~23 GB livres em disco. DCE solicitado via professor, ainda sujeito à autorização | Em andamento |
+| Download das imagens | Modo principal: leitura parcial remota dos zips do Hugging Face (`range`). Plano B: baixar um zip por vez, extrair o necessário e apagar (`full-zip`). Ver 3.5 | Verificado em teste (2026-11-13) |
+| Armazenamento local | Guardar imagens + manifestos (+ código no git). CSVs brutos e índice podem ser apagados depois de gerar e verificar **todos** os manifestos | Definido |
+| Métrica top-3 | Incluir top-3 accuracy nas métricas | Definido |
+| Foco do desenvolvimento | Construir e aprimorar um modelo principal, não fazer benchmark exaustivo de arquiteturas | Definido |
+| Explicabilidade | Investigar heatmaps de regiões relevantes na imagem | Extensão futura |
+| Pistas de jogadores | Investigar linguagem, direção do tráfego e posição do Sol, aprendidas implicitamente ou fornecidas explicitamente | Extensão futura |
+
+**Observação:** os números de elegibilidade vieram da análise dos arquivos `train.csv` e `test.csv`. Manter os CSVs e o script de contagem como fonte de verdade para reproduzir a seleção.
+
+## 3. Plano de dados
+
+### 3.1 Seleção dos países
+
+1. Ler metadados oficiais do OSV-5M.
+2. Manter países com **pelo menos 10.000 imagens de treino e 500 de teste**.
+3. Escolher **16 países** entre os elegíveis, considerando diversidade geográfica e alguma semelhança visual entre classes.
+4. Fixar a lista em um arquivo de configuração e não mudá-la durante a comparação principal.
+
+**Pendente:** lista definitiva dos 16 países; verificar que cada um atende aos critérios.
+
+### 3.2 Subconjuntos aninhados de treinamento
+
+Os conjuntos maiores devem **conter** integralmente os menores, com seleção e semente fixas.
+
+| Fase | Imagens/país | Total em 16 países | Finalidade |
+|---|---:|---:|---|
+| P0 | 200 | 3.200 | Smoke test do pipeline |
+| P1 | 1.000 | 16.000 | Primeira comparação de balanceamento |
+| P2 | 2.000 | 32.000 | Experimento principal inicial |
+| P3 (opcional) | 5.000 | 80.000 | Curva de aprendizado |
+| P4 (opcional) | 10.000 | 160.000 | Limite de expansão planejado |
+
+**Não** baixar antecipadamente 160 mil imagens: primeiro gerar manifestos com IDs e metadados, depois baixar apenas o subconjunto necessário a cada fase.
+
+### 3.3 Validação e teste
+
+- **Teste fixo:** 500 imagens por país do split oficial de teste (**8.000 imagens** em 16 países), escolhidas com semente fixa.
+- **Validação:** separar do split de treino **antes** de compor os conjuntos usados para ajustar o modelo; impedir vazamento de imagens próximas (definir estratégia espacial/grupos).
+- Nunca usar o teste para escolha de hiperparâmetros, estratégia de balanceamento ou seleção de países com base no desempenho do modelo.
+- Sempre avaliar com os **mesmos exemplos** para permitir comparações.
+- No jogo, sortear países uniformemente e depois uma imagem do país no teste reservado; não exibir metadados geográficos na entrada do modelo.
+
+**Pendente:** tamanho final da validação por país e regra operacional de separação espacial. O teto de 10.000 imagens/país refere-se às imagens efetivamente destinadas ao treinamento, além das reservadas para validação.
+
+### 3.4 Diversidade e redundância
+
+- O OSV-5M já reduz redundância por sequência Mapillary; não é necessário aplicar um segundo limite por sequência na primeira implementação.
+- Isso **não** garante cobertura geográfica uniforme dentro de cada país.
+- Antes do download, inspecionar a distribuição espacial das coordenadas e definir amostragem por células/regiões, se necessário.
+- Manter identificação da imagem, país, latitude/longitude, split, semente de seleção e origem dos dados nos manifestos.
+- Os CSVs já trazem colunas úteis: `quadtree_10_1000` (célula espacial, candidata para amostragem diversa e para grupos da validação), `sequence` e `creator_id` (grupos que também podem causar vazamento entre treino e validação) e `drive_side` (útil só para **análise**, nunca como entrada do modelo).
+
+### 3.5 Obtenção das imagens (verificado em 2026-11-13)
+
+- No Hugging Face, as imagens estão em zips: **98 shards de treino** (~2,5 GB cada, ~246 GB no total) e **5 de teste** (~9,4 GB). O dataset completo tem ~259 GB, o que é inviável no disco local.
+- Os zips usam armazenamento **sem compressão**, e cada imagem se chama `<id>.jpg` (ex.: `04/166123845401875.jpg`). As imagens têm ~44 KB em média e 682×512 px na amostra testada.
+- **Os países estão misturados aleatoriamente entre os shards.** Em dois zips do teste, as proporções por país são praticamente iguais às do teste inteiro (EUA ~11,4%, Rússia ~7,1%…). Logo, qualquer subconjunto exige imagens de **todos** os shards. Isso foi verificado no teste; confirmar no treino durante a indexação.
+- **Modo principal (`range`):** abrir os zips remotamente com `huggingface_hub.HfFileSystem` + `zipfile`, que fazem *HTTP range requests* (pedidos de apenas um trecho de bytes do arquivo), e ler apenas as imagens do manifesto. Em teste, listar um shard levou ~1,6 s e ler 5 imagens levou ~0,4 s.
+- Fluxo: (1) indexar uma vez o diretório central (o "sumário" no fim de cada zip) de todos os shards, gerando um mapa `id → shard`; (2) baixar só os IDs de cada fase, com vários pedidos em paralelo.
+- Riscos do modo `range`: limite de pedidos do servidor (*rate limit*), latência por pedido e dependência de internet em cada fase. Mitigação: novas tentativas com espera crescente, retomada de downloads interrompidos e o plano B.
+- **Plano B (`full-zip`):** baixar um shard por vez (~2,5 GB temporários), extrair as imagens do manifesto e apagar o zip. Para P2, custaria ~246 GB de tráfego para aproveitar ~0,65% de cada zip. Se usado, gerar antes os manifestos de todas as fases para fazer uma única passada.
+- Os dois modos produzem a mesma saída, para que as etapas seguintes não dependam do modo escolhido.
+- Espaço estimado: P0 ≈ 140 MB, P1 ≈ 700 MB, P2 ≈ 1,4 GB, P4 ≈ 7 GB, teste fixo ≈ 350 MB.
+- As URLs `thumb_original_url` dos CSVs são links temporários do CDN, provavelmente expirados. Não usá-las.
+- Licença: CC-BY-SA 4.0 (imagens do Mapillary).
+
+**Política de armazenamento:**
+
+| Item | Guardar? | Motivo |
+|---|---|---|
+| Imagens baixadas | Sim | Dado essencial |
+| Manifestos (`data/manifests/`) | **Sim, obrigatório** | Registram split (treino/validação/teste), fase, coordenadas, célula e semente; sem eles não há reprodutibilidade e há risco de misturar teste no treino |
+| Código e configurações | Sim (git) | Permitem refazer tudo do zero |
+| `train.csv` / `test.csv` brutos (~3 GB) | Não, depois de gerar e verificar **todos** os manifestos (P0–P4, validação, teste) | Idênticos aos do Hugging Face (verificado); podem ser baixados de novo |
+| Índice `id → shard` | Opcional | Reconstruível em minutos |
+
+## 4. Experimento de balanceamento
+
+**Pergunta:** balancear os países no treino melhora a qualidade do classificador em um jogo com probabilidades iguais de aparecer qualquer um dos 16 países?
+
+| Configuração | Imagens de treino | Distribuição | Condição de comparação |
+|---|---:|---|---|
+| A — Proporcional | 16.000 | Aproximadamente proporcional à frequência original dos 16 países | Mesmo conjunto de classes e mesmo orçamento de 16.000 imagens |
+| A + correção de prior | 16.000 (mesmo modelo de A) | Proporcional, mas na inferência subtrai-se `log(prior_treino)` dos logits | Sem retreino; separa o efeito do prior do efeito do aprendizado |
+| B — Balanceada | 16.000 | 1.000 imagens por país | Mesmo modelo, protocolo e avaliação |
+
+*Prior de treino* = fração de imagens de cada país no treino. Um modelo treinado com prior desigual tende a favorecer os países frequentes em imagens ambíguas, o que é prejudicial num jogo uniforme. Cada configuração será repetida com **3 sementes** para estimar a variação aleatória.
+
+**Importante:** a configuração A deve preservar representação mínima das 16 classes; a regra exata para o mínimo e a redistribuição do restante ainda precisa ser fixada antes do experimento. Não deixar uma classe ausente por sorteio.
+
+Após essa comparação, poderá ser estudada uma curva de aprendizado em conjuntos balanceados de 2k, 5k e 10k imagens/país. **Não confundir** ganho de quantidade de dados com ganho de balanceamento.
+
+**Hipótese (não resultado):** um treino balanceado pode melhorar as métricas por país quando o jogo também é uniforme entre países.
+
+## 5. Métricas
+
+- **Accuracy** no teste balanceado (métrica principal de acerto do país).
+- **Top-3 accuracy** (país correto entre os 3 mais prováveis; útil para o jogo e para confusões entre vizinhos).
+- **Macro-F1** e **accuracy por país** (evitar mascarar classes fracas).
+- **Matriz de confusão** (entender confusões geográficas).
+- Custo prático: tempo de pré-processamento, extração de embeddings e treino; tamanho dos dados baixados.
+
+Documentar também os resultados da validação e manter os resultados do teste final separados dos ciclos de ajuste.
+
+## 6. Modelo e interface — plano inicial sujeito a validação
+
+O objetivo principal é **desenvolver e melhorar um modelo de reconhecimento de países**, não fazer uma comparação extensa de arquiteturas.
+
+- **V0 — baseline educacional:** CNN pequena implementada e treinada do zero para validar todo o pipeline.
+- **Seleção do modelo principal:** avaliar um número reduzido de candidatos pré-treinados, inicialmente EfficientNet-B0 e StreetCLIP; comparar em validação consistente e escolher um para aprimorar.
+- **Aprimoramento do escolhido:** aumentar os subconjuntos de dados, avaliar fine-tuning (quando aplicável), balanceamento e erros por país.
+- **GPU:** há intenção de usar os recursos do DCE da CentraleSupélec, dependendo de o acesso ser autorizado.
+- **Interface proposta:** Python + Streamlit, com imagem, palpite humano, probabilidades da IA, resposta correta e placar.
+
+*Encoder congelado* significa utilizar pesos pré-treinados fixos e treinar somente o classificador; *fine-tuning* significa atualizar alguns ou todos os pesos do encoder. Essas são alternativas de treinamento, não módulos adicionais.
+
+### 6.1 Extensão futura — interpretabilidade visual
+
+Objetivo: exibir sobre a imagem um **heatmap de regiões influentes na previsão do modelo** e investigar se elas correspondem a pistas geográficas úteis (placas, linhas da estrada, vegetação etc.).
+
+- Para CNNs, considerar Grad-CAM ou métodos semelhantes; para Transformers, técnicas apropriadas de atribuição/visualização.
+- Examinar exemplos corretos e errados, inclusive confusões entre países visualmente parecidos.
+- **Cuidado de interpretação:** heatmaps são aproximações de atribuição; uma região destacada não prova causalidade nem que o modelo compreenda semanticamente a pista.
+- **Status:** objetivo de design, fora da V0; técnica exata depende da arquitetura selecionada.
+
+### 6.2 Extensão futura — pistas típicas de jogadores
+
+Investigar três grupos de pistas: **idioma/escrita em placas**, **sentido de circulação do trânsito** e **posição do Sol**. Duas perguntas diferentes poderão ser testadas:
+
+1. **Aprendizado implícito:** o modelo já utiliza essas pistas sozinho? Investigar por análises de erros, atribuições e testes controlados (por exemplo, mascarar placas ou outras regiões).
+2. **Pistas explícitas:** fornecer atributos detectados por módulos auxiliares, quando a imagem realmente permitir inferi-los, e medir o ganho em validação usando um experimento de ablação comparável.
+
+Uma foto isolada pode não permitir identificar o idioma, o sentido do trânsito ou o hemisfério com segurança. Usar a posição do Sol pode exigir orientação da câmera, horário e contexto; não utilizar coordenadas verdadeiras ou outros metadados que vazem a resposta do teste.
+
+**Status:** extensão opcional, apenas após existir um modelo principal funcional. O resultado negativo também é informativo: pistas explícitas podem não melhorar um encoder que já as aprendeu implicitamente.
+
+## 7. Ordem de execução
+
+As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário depois, para fine-tuning e conjuntos grandes.
+
+- [ ] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit.
+- [ ] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento.
+- [ ] **Etapa 2 — Manifestos:** amostragem espacial por células `quadtree_10_1000`, validação separada por grupos, P0–P4 aninhados, teste fixo e `train_exp_a`, com semente fixa. *Pronto:* o script de verificação não acusa duplicatas, nenhuma célula fica dividida entre treino e validação, e o aninhamento e as contagens estão corretos.
+- [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste. *Pronto:* todas as imagens abrem sem erro.
+- [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
+- [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
+- [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
+- [ ] Analisar resultados antes de decidir expansão (P3/P4, fine-tuning no DCE).
+- [ ] Desenvolver interface simples de jogo.
+- [ ] (Futuro) Adicionar heatmaps de atribuição ao modelo selecionado.
+- [ ] (Futuro) Avaliar pistas de jogadores com testes de ablação e, se pertinente, módulos explícitos.
+
+## 8. Perguntas ainda abertas
+
+1. **Quais serão os 16 países?**
+2. Qual regra de diversidade espacial adotaremos na seleção das imagens?
+3. Qual será o tamanho e a separação espacial do conjunto de validação?
+4. Qual mínimo por país impor no treino proporcional (experimento A)?
+5. Após os experimentos iniciais, vale expandir o número de imagens por país?
+6. Qual técnica de heatmap é compatível com o modelo que for escolhido?
+7. Como medir se pistas de idioma, trânsito e Sol foram aprendidas implicitamente, antes de adicioná-las explicitamente?
+
+## 9. Referências e insumos
+
+- [OSV-5M — página do projeto](https://osv5m.github.io/)
+- [OSV-5M — dataset no Hugging Face](https://huggingface.co/datasets/osv5m/osv5m)
+- Metadados locais: `data/raw/train.csv` e `data/raw/test.csv` (não versionar arquivos grandes no Git).
+- Arquivos de uma análise preliminar anterior: `osv5m_distribuicao_por_pais.csv`, `osv5m_paises_com_1000_treino_100_teste.csv` e gráfico dos 25 maiores países.
+
+Verificar licença e requisitos de atribuição do dataset e das imagens antes de publicar a aplicação.
+
+## 10. Histórico de decisões
+
+| Data | Alteração |
+|---|---|
+| 2026-11-13 | Criado documento de planejamento V1 com classificação de país, 16 classes, OSV-5M e escala progressiva de 200 a 10.000 imagens por país. |
+| 2026-11-13 | Atualizado o plano de modelos: CNN própria inicial, breve seleção de candidatos e foco posterior no modelo escolhido; acesso ao DCE em solicitação. Adicionados heatmaps e estudo de pistas de jogadores como extensões futuras. |
+| 2026-11-13 | Adicionada top-3 accuracy. Verificado o formato de download do OSV-5M e definida a leitura parcial remota dos zips (seção 3.5). Registrado o hardware local. |
+| 2026-11-13 | Verificado que os países estão misturados entre os shards. Definidos o modo de download principal (`range`), o plano B (`full-zip`) e a política de armazenamento. Adicionado o braço "A + correção de prior" com 3 sementes. Seção 7 reescrita como etapas 0–6 com critérios de conclusão. |
+
+---
+
+**Regra de manutenção:** após cada decisão, atualizar as seções **Decisões tomadas**, **Perguntas ainda abertas** e **Histórico de decisões**. Experimentos concluídos devem ganhar resultados datados; hipóteses devem permanecer explicitamente marcadas como hipóteses.

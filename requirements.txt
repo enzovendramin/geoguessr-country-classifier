@@ -1,0 +1,17 @@
+# Versions pinned to the local environment (2026-11-13).
+# PyTorch with CUDA 12.8 must be installed from the PyTorch index:
+#   pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0
+torchvision==0.26.0
+
+numpy==2.2.6
+pandas==2.3.3
+pillow==11.3.0
+PyYAML==6.0.3
+scikit-learn==1.6.1
+matplotlib==3.10.6
+tqdm==4.67.3
+huggingface_hub==0.36.2
+
+# Notebooks
+ipykernel==7.1.0

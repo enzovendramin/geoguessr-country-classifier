@@ -1,8 +1,8 @@
 # GeoGuessr AI — Documento de projeto
 
-> **Status:** Etapa 0 (estrutura do projeto) concluída  
+> **Status:** Etapas 0 (estrutura) e 1 (países) concluídas  
 > **Última atualização:** 2026-11-13  
-> **Próxima etapa:** Etapa 1, escolher e fixar os 16 países.
+> **Próxima etapa:** Etapa 2, decidir as regras de amostragem e validação e gerar os manifestos.
 
 ## 1. Visão geral
 
@@ -33,9 +33,10 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 |---|---|---|
 | Dataset | OSV-5M | Definido para V1 |
 | Tarefa | Classificação multiclasse de país por imagem | Definido |
-| Número de países | 16 na V1, escolhidos entre os elegíveis | Quantidade definida; lista pendente |
+| Número de países | 16 na V1, escolhidos entre os elegíveis | Definido |
+| Lista dos 16 países | US, CA, MX, BR, AR, GB, FR, ES, PT, RU, TR, JP, TH, AU, NZ, ZA (`configs/countries.yaml`; ver 3.1) | Definido em 2026-11-13 |
 | Elegibilidade de país | ≥10.000 imagens no split oficial de treino **e** ≥500 no split oficial de teste | Definido |
-| Elegíveis segundo análise anterior | 38 países | A confirmar/reproduzir com os CSVs na implementação |
+| Elegíveis | 38 países (de 225 no treino) | Reproduzido com `scripts/count_eligible_countries.py` em 2026-11-13 |
 | Limite máximo de treino | 10.000 imagens por país | Definido como teto, não obrigação de baixar tudo |
 | Seleção | Determinística, buscando cobertura geográfica dentro dos países | Critério exato pendente |
 | Sequências | Aproveitar a deduplicação por sequência já feita no OSV-5M | Definido; verificar metadados se necessário |
@@ -60,7 +61,30 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 3. Escolher **16 países** entre os elegíveis, considerando diversidade geográfica e alguma semelhança visual entre classes.
 4. Fixar a lista em um arquivo de configuração e não mudá-la durante a comparação principal.
 
-**Pendente:** lista definitiva dos 16 países; verificar que cada um atende aos critérios.
+**Lista definida (2026-11-13):**
+
+| País | Região | Mão | Papel na seleção | Treino | Teste |
+|---|---|---|---|---:|---:|
+| US — EUA | América do Norte | direita | Referência; par difícil com CA | 1.218.664 | 23.875 |
+| CA — Canadá | América do Norte | direita | Par difícil com US | 84.299 | 9.580 |
+| MX — México | América Latina | direita | Espanhol nas Américas | 53.468 | 4.759 |
+| BR — Brasil | América do Sul | direita | Português nas Américas; par de idioma com PT | 140.599 | 10.425 |
+| AR — Argentina | América do Sul | direita | Vizinho do BR com outro idioma | 41.581 | 4.260 |
+| GB — Reino Unido | Europa | esquerda | Mão inglesa na Europa | 137.648 | 1.491 |
+| FR — França | Europa | direita | Europa ocidental, muito bem coberta | 242.074 | 2.047 |
+| ES — Espanha | Europa | direita | Par difícil com PT | 96.508 | 2.470 |
+| PT — Portugal | Europa | direita | Par difícil com ES | 51.551 | 689 |
+| RU — Rússia | Europa/Ásia | direita | Escrita cirílica; paisagens variadas | 222.351 | 14.984 |
+| TR — Turquia | Europa/Ásia | direita | Único representante do Oriente Médio | 43.877 | 3.537 |
+| JP — Japão | Ásia | esquerda | Escrita japonesa | 209.205 | 2.128 |
+| TH — Tailândia | Sudeste Asiático | esquerda | Escrita tailandesa | 74.763 | 2.682 |
+| AU — Austrália | Oceania | esquerda | Par difícil com NZ | 162.138 | 11.052 |
+| NZ — Nova Zelândia | Oceania | esquerda | Par difícil com AU | 45.530 | 2.653 |
+| ZA — África do Sul | África | esquerda | Único representante africano | 53.443 | 2.969 |
+
+Critérios usados: todos os continentes; pares visualmente difíceis (US×CA, ES×PT, AU×NZ); escritas diferentes (latina, cirílica, japonesa, tailandesa); 6 países de mão inglesa para o estudo do sentido do trânsito. Todos têm ≥41 mil imagens de treino (folga para P4 + validação) e concentração baixa (≤8% das imagens na célula mais cheia).
+
+Países elegíveis descartados por limitação dos dados: OM, EC, VN, TN (perto do mínimo de 10.000, sem folga para P4 + validação); PE, CL, MA, OM, EC (>14% das imagens numa só célula). A Polônia foi trocada pela Nova Zelândia para reduzir o peso da Europa e criar o par AU×NZ. Aumentar o número de países fica como possível V2.
 
 ### 3.2 Subconjuntos aninhados de treinamento
 
@@ -184,7 +208,7 @@ Uma foto isolada pode não permitir identificar o idioma, o sentido do trânsito
 As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário depois, para fine-tuning e conjuntos grandes.
 
 - [x] **Etapa 0 — Estrutura:** repositório git, ambiente Python, pastas, `requirements.txt`, `.gitignore`. *Pronto:* ambiente funcional e primeiro commit. **Concluída em 2026-11-13.** O ambiente `.venv` reaproveita as bibliotecas já instaladas (`--system-site-packages`) para economizar disco; o `torchvision` com CUDA foi instalado dentro dele porque o global era só CPU. A verificação é feita com `scripts/check_environment.py`.
-- [ ] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento.
+- [x] **Etapa 1 — Países:** `scripts/count_eligible_countries.py` reproduz os elegíveis; fixar os 16 em `configs/countries.yaml`. *Pronto:* lista no YAML e neste documento. **Concluída em 2026-11-13.**
 - [ ] **Etapa 2 — Manifestos:** amostragem espacial por células `quadtree_10_1000`, validação separada por grupos, P0–P4 aninhados, teste fixo e `train_exp_a`, com semente fixa. *Pronto:* o script de verificação não acusa duplicatas, nenhuma célula fica dividida entre treino e validação, e o aninhamento e as contagens estão corretos.
 - [ ] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py` e `scripts/download_images.py` (modos `range` e `full-zip`); baixar P0 + validação + teste. *Pronto:* todas as imagens abrem sem erro.
 - [ ] **Etapa 4 — Baseline V0:** CNN do zero; P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação.
@@ -197,7 +221,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 
 ## 8. Perguntas ainda abertas
 
-1. **Quais serão os 16 países?**
+1. ~~Quais serão os 16 países?~~ Resolvido em 2026-11-13 (ver 3.1).
 2. Qual regra de diversidade espacial adotaremos na seleção das imagens?
 3. Qual será o tamanho e a separação espacial do conjunto de validação?
 4. Qual mínimo por país impor no treino proporcional (experimento A)?
@@ -223,6 +247,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Adicionada top-3 accuracy. Verificado o formato de download do OSV-5M e definida a leitura parcial remota dos zips (seção 3.5). Registrado o hardware local. |
 | 2026-11-13 | Verificado que os países estão misturados entre os shards. Definidos o modo de download principal (`range`), o plano B (`full-zip`) e a política de armazenamento. Adicionado o braço "A + correção de prior" com 3 sementes. Seção 7 reescrita como etapas 0–6 com critérios de conclusão. |
 | 2026-11-13 | Etapa 0 concluída: repositório git, estrutura de pastas, `.venv`, `configs/data.yaml` e verificação do ambiente (GPU ok). CSVs movidos para `data/raw/`. |
+| 2026-11-13 | Etapa 1 concluída: 38 elegíveis reproduzidos; 16 países fixados em `configs/countries.yaml` (PL trocada por NZ). Encontrado erro na coluna `drive_side` do OSV-5M para GB. |
 
 ---
 

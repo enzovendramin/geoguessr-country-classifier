@@ -115,12 +115,13 @@ Os conjuntos maiores devem **conter** integralmente os menores, com seleção e 
 - **Separação:** depois de sortear a validação, sai do conjunto de treino toda imagem a menos de **1 km** de qualquer imagem de validação (de qualquer país, por causa das fronteiras) e toda imagem da **mesma sequência** Mapillary de uma imagem de validação. São as mesmas regras que o OSV-5M aplicou entre treino e teste. A separação por células, considerada antes, ficou desnecessária.
 - O teto de 10.000 imagens/país refere-se às imagens de treino, além das de validação.
 - **Custo da separação:** a zona de 1 km remove muitas imagens em países concentrados (AR perdeu 34% do conjunto de treino, ZA 27%, TR 28%). Mesmo assim, todos os países continuam com ≥27 mil imagens disponíveis, o suficiente para P4. Efeito colateral aceito: os bairros exatos das imagens de validação ficam sub-representados no treino.
+- **Simulação para uma futura V2 (38 elegíveis):** a perda é quase fixa por país (~7 a 14 mil fotos), independentemente do tamanho, e adicionar países praticamente não altera a perda dos demais. Com sequência + 1 km, 31 dos 38 países mantêm ≥10 mil fotos. MA, BO e PE (muito concentrados) e TN, VN, EC e OM (perto do mínimo de elegibilidade) não chegariam ao P4; TN, VN, EC e OM não chegariam nem só com a exclusão de sequências. Possível ajuste na V2: validação menor (ex.: 200) para países pequenos.
 
 Os manifestos foram gerados por `scripts/build_manifests.py`, verificados por `scripts/verify_manifests.py` (todas as checagens passaram) e são reproduzíveis: uma nova geração produziu arquivos idênticos. A verificação também confirmou a regra do OSV-5M: nenhuma imagem de treino ou de validação está a menos de 1 km de uma imagem de teste.
 
 ### 3.4 Diversidade e redundância
 
-- O OSV-5M já reduz redundância por sequência Mapillary; não é necessário aplicar um segundo limite por sequência na primeira implementação.
+- **Correção (2026-11-13):** o OSV-5M garante que treino e teste **não compartilham sequências** Mapillary, mas o split de treino contém **várias fotos por sequência**. Medido nos nossos dados: sem nenhuma separação, 89% das imagens de validação teriam outras fotos da mesma sequência no treino, e 51% teriam uma foto de treino a menos de 100 m. Por isso a validação usa a exclusão de sequências + a zona de 1 km (ver 3.3). Não é aplicado nenhum limite de fotos por sequência dentro do treino na V1.
 - Isso **não** garante cobertura geográfica uniforme dentro de cada país.
 - **Decisão (2026-11-13):** a V1 usa sorteio simples dentro de cada país, ou seja, regiões com mais fotos (ex.: São Paulo) aparecem mais. Uma reponderação geográfica (ex.: peso pela raiz quadrada do tamanho da célula) fica como possível experimento futuro.
 - Manter identificação da imagem, país, latitude/longitude, split, semente de seleção e origem dos dados nos manifestos.

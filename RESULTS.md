@@ -174,6 +174,8 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 - The PyTorch version of the model reproduces the scikit-learn classifier (same country on 16/16 images; maximum probability difference 0.3 p.p., due to 16-bit precision). Computing gradients from the last block only reduced GPU memory from 10.2 GB to 1.6 GB.
 - **Qualitative impression (hypothesis, few images):** StreetCLIP highlights the **roadside** (vegetation, buildings, poles, walls, horizon) more, while the baseline mostly highlighted the asphalt, markings and hood. To be confirmed quantitatively, e.g. with the mean map per image third used for the baseline.
 
+**Photos from another source (2026-11-15)** (photo mode of the web game, StreetCLIP + linear): 4 Google Street View screenshots, 2 from Japan, 1 from Canada and 1 from South Africa, were all classified correctly. An anecdotal check, not a metric (4 images, chosen by hand), but a first sign that the model is not limited to Mapillary dashcam photos.
+
 ### 2.3 Stage 6 — Balancing experiment
 
 *Pending.*

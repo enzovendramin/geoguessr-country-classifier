@@ -53,7 +53,7 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | Web game — architecture | Predictions and heatmaps **pre-computed** by `scripts/export_game_predictions.py`; a **FastAPI** server only serves data; page in **plain HTML/CSS/JavaScript**; map with **Leaflet** + OpenStreetMap. Code in `webapp/` | 2026-11-14 |
 | Web game — rules | **10-round** games; a country is drawn uniformly, then one of its images; buttons with **country names**; after each guess: answer, model ranking, heatmap and **map of the actual location** | 2026-11-14 |
 | Web game — presentation | English page, light background, model **top-10** ranking. The player sees the **whole photo**, while the model only sees the central square (49–66% of the width): the human vs model comparison is not based on equal information | 2026-11-14 |
-| Web game — photo mode | "Try your own photo": upload any image and get the model's top-10 and heatmap. The model runs live in the server, loaded in the background when the screen opens. Results on such photos are examples, not metrics | Trial on branch `photo-upload` (2026-11-15) |
+| Web game — photo mode | "Try your own photo": upload any image and get the model's top-10 and heatmap. The model runs live in the server, loaded in the background when the screen opens. Results on such photos are examples, not metrics | Adopted 2026-11-15 |
 | Web game — images | **Validation** images during development; **test** images only at the end (`GAME_SPLIT=test`), so that the test set is never looked at | 2026-11-14 |
 | Stage 5 — selection rule | Fixed **before** the results: highest **validation accuracy**; if the difference is < 1 percentage point (margin of error ±1.1 p.p.), pick the **lighter** model | 2026-11-14 |
 | Stage 5 — protocol | Training on **P1** (same as the baseline); frozen encoder, embeddings extracted once, no augmentation; each model's standard preprocessing with a centered square crop (EfficientNet 224 px, StreetCLIP 336 px); linear classifier regularization chosen on validation; zero-shot with country names as labels | 2026-11-14 |
@@ -272,7 +272,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-14 | Grad-CAM on the baseline. Web game built before stage 5: FastAPI + plain JavaScript + Leaflet, pre-computed predictions, 10 rounds, country names, map of the actual location, validation images. |
 | 2026-11-14 | Stage 5 done: EfficientNet-B0 + linear 45.8%, StreetCLIP zero-shot 84.3%, StreetCLIP + linear 90.7% (validation). Main model: StreetCLIP + linear. Rule and protocol fixed before the results. |
 | 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
-| 2026-11-15 | Photo mode added to the web game, as a trial on branch `photo-upload`. |
+| 2026-11-15 | Photo mode added to the web game ("Try your own photo"), tested and adopted. |
 | 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
 
 ---

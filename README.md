@@ -2,7 +2,8 @@
 
 Classificação do país de uma imagem de rua (dataset OSV-5M) e jogo para comparar palpites humanos e da IA.
 
-Planejamento, decisões e resultados: [GeoGuessr_AI_PROJECT.md](GeoGuessr_AI_PROJECT.md).
+- Planos e decisões: [GeoGuessr_AI_PROJECT.md](GeoGuessr_AI_PROJECT.md)
+- Resultados e comentários: [GeoGuessr_AI_RESULTS.md](GeoGuessr_AI_RESULTS.md)
 
 ## Estrutura
 

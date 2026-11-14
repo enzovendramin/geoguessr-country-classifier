@@ -166,6 +166,13 @@ Melhor (C = 0,01): accuracy **90,7%**, top-3 **98,6%**, macro-F1 **0,907**: **+4
 - A escolha de C e a seleção do modelo usaram a validação; o número de validação tende a ser um pouco otimista. O teste dirá o valor final.
 - O ganho enorme do StreetCLIP sobre a EfficientNet mostra que **o pré-treino específico para geolocalização** é o que importa, não o pré-treino em si.
 - Ainda há margem de melhoria justamente nos pares difíceis escolhidos de propósito (ES × PT, US × CA).
+- **Teste de data de captura (2026-11-14):** buscando sinal de memorização, comparou-se a acurácia por ano de captura. O OSV-5M termina em 31/12/2022, então não há fotos posteriores ao StreetCLIP. Antes de 2022: 90,7% (±0,7, n = 7.521); em 2022: 90,2% (±2,7, n = 479). Sem diferença, mas **inconclusivo** (a data de corte do pré-treino é desconhecida). Um teste definitivo exigiria fotos novas (pós-2023) baixadas do Mapillary.
+
+**Heatmaps do StreetCLIP (2026-11-14)** (Grad-CAM adaptado a ViT, ver decisões):
+- A primeira versão saiu quase vazia, com pontos isolados no céu. Medido: cerca de **3 tokens por imagem com norma 10–20× a mediana**, em todas as camadas finais, fenômeno conhecido em ViTs grandes (*Vision Transformers Need Registers*, Darcet et al., 2023). Eles dominavam a normalização.
+- Correções: zerar os tokens com norma > 3× a mediana e suavizar o mapa (gaussiana de ~1 pedaço). O resultado mostra regiões legíveis.
+- O Grad-CAM do modelo em PyTorch reproduz as previsões do classificador do scikit-learn (mesmo país em 16/16 imagens; diferença máxima de probabilidade de 0,3 p.p., por causa da precisão de 16 bits). Calcular o gradiente só a partir do último bloco reduziu a memória de GPU de 10,2 GB para 1,6 GB.
+- **Impressão qualitativa (hipótese, poucas imagens):** o StreetCLIP destaca mais o **entorno da estrada** (vegetação, prédios, postes, muros, horizonte), enquanto o baseline destacava sobretudo o asfalto, as faixas e o capô. A confirmar com uma análise quantitativa, como o mapa médio por terço da imagem feito para o baseline.
 
 ### 2.3 Etapa 6 — Experimento de balanceamento
 

@@ -59,6 +59,7 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Etapa 5 — critério de escolha | Fixado **antes** dos resultados: maior **accuracy na validação**; se a diferença for < 1 ponto percentual (margem de erro de ±1,1 p.p.), escolher o modelo **mais leve** | Definido em 2026-11-14 |
 | Etapa 5 — protocolo | Treino em **P1** (mesmo do baseline); encoder congelado, embeddings extraídos uma vez, sem augmentation; pré-processamento padrão de cada modelo com recorte quadrado central (EfficientNet 224 px, StreetCLIP 336 px); regularização do classificador linear escolhida na validação; zero-shot com os nomes dos países como rótulos | Definido em 2026-11-14 |
 | **Modelo principal** | **StreetCLIP congelado + classificador linear** (C = 0,01), escolhido pelo critério fixado: 90,7% contra 45,8% da EfficientNet-B0 (resultados §2.2) | Definido em 2026-11-14 |
+| Heatmap do StreetCLIP | **Grad-CAM adaptado a ViT**: tokens dos 24×24 pedaços na entrada do último bloco; tokens "fora da escala" (norma > 3× a mediana) zerados; suavização gaussiana de ~1 pedaço. Implementado em `ViTGradCAM` (`src/geoguessr_ai/gradcam.py`) | Definido em 2026-11-14 |
 | StreetCLIP — ressalvas aceitas | Licença **CC BY-NC 4.0** (uso não comercial: ok para o curso e um site gratuito). Dados de pré-treino **não divulgados** (1,1 M fotos de rua, 101 países): possível sobreposição com o Mapillary/OSV-5M, impossível de verificar; registrar como ressalva nos resultados | Aceito em 2026-11-14 |
 | Documentação | Dois documentos: este (planos e decisões) e `GeoGuessr_AI_RESULTS.md` (resultados e comentários). Análise conjunta no fim do projeto | Definido em 2026-11-14 |
 | Explicabilidade | Investigar heatmaps de regiões relevantes na imagem | Extensão futura |
@@ -230,7 +231,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
 - [ ] Analisar resultados antes de decidir expansão (P3/P4, fine-tuning no DCE).
 - [x] Desenvolver interface simples de jogo. **Primeira versão em 2026-11-14** (`webapp/`), com o baseline e Grad-CAM. Ordem alterada: feita antes da Etapa 5; novos modelos entram só com uma nova exportação.
-- [ ] (Futuro) Adicionar heatmaps de atribuição ao modelo selecionado. Grad-CAM já existe para CNNs (baseline; serve também para a EfficientNet); o StreetCLIP (Transformer) exigirá outra técnica.
+- [x] Adicionar heatmaps de atribuição ao modelo selecionado. **Feito em 2026-11-14:** Grad-CAM para CNNs e Grad-CAM adaptado a ViT para o StreetCLIP; os dois modelos estão no jogo (o StreetCLIP é o padrão).
 - [ ] (Futuro) Avaliar pistas de jogadores com testes de ablação e, se pertinente, módulos explícitos.
 
 ## 8. Perguntas ainda abertas
@@ -240,7 +241,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 3. ~~Qual será o tamanho e a separação espacial do conjunto de validação?~~ 500/país, zona de 1 km + sequências (2026-11-13).
 4. ~~Qual mínimo por país impor no treino proporcional (experimento A)?~~ Piso de 200 (2026-11-13).
 5. Após os experimentos iniciais, vale expandir o número de imagens por país?
-6. Qual técnica de heatmap é compatível com o modelo que for escolhido?
+6. ~~Qual técnica de heatmap é compatível com o modelo que for escolhido?~~ Grad-CAM adaptado a ViT, com remoção de tokens fora da escala e suavização (2026-11-14).
 7. Como medir se pistas de idioma, trânsito e Sol foram aprendidas implicitamente, antes de adicioná-las explicitamente?
 
 ## 9. Referências e insumos
@@ -268,6 +269,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-14 | Mantido o OSV-5M sem filtro de qualidade. Definido o pré-processamento do baseline (224×224, recorte quadrado, sem espelhamento, melhor época pela validação). Etapa 4 concluída (baseline 47,8% na validação). |
 | 2026-11-14 | Documentação dividida em dois arquivos: planos e decisões (este) e resultados e comentários (`GeoGuessr_AI_RESULTS.md`). |
 | 2026-11-14 | Etapa 5 concluída: EfficientNet-B0 + linear 45,8%, StreetCLIP zero-shot 84,3%, StreetCLIP + linear 90,7% (validação). Modelo principal: StreetCLIP + linear. Critério e protocolo fixados antes dos resultados. |
+| 2026-11-14 | StreetCLIP + linear adicionado ao jogo (modelo padrão do menu), com Grad-CAM adaptado a ViT. |
 | 2026-11-14 | Grad-CAM no baseline. Jogo web antecipado para antes da Etapa 5: FastAPI + JavaScript puro + Leaflet, previsões pré-calculadas, 10 rodadas, nomes dos países, mapa do local real, imagens de validação. |
 
 ---

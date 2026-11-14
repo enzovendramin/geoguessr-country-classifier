@@ -2,8 +2,12 @@
 
 For every image of the game set (validation during development, test at the very end):
   * the 16 country probabilities;
-  * the Grad-CAM heatmap of the predicted country (CNN models), stored at its native
-    resolution (e.g. 14 x 14) as uint8; the web server colours and upsamples it on request.
+  * the Grad-CAM heatmap of the predicted country, stored at its native resolution as uint8
+    (14 x 14 for the baseline CNN, 24 x 24 patches for StreetCLIP); the web server colours and
+    upsamples it on request.
+
+Supported runs: CNNs trained by scripts/train.py and linear probes on StreetCLIP trained by
+scripts/train_linear_probe.py.
 
 Outputs in outputs/game/<split>/:
   images.json                 id, country, latitude, longitude, place name (shared by all models)
@@ -14,11 +18,14 @@ and outputs/game/models.json, the list of models available in the game.
 Usage:
   python scripts/export_game_predictions.py --run outputs/runs/2026-11-14_baseline_cnn_p1 \
       --key baseline_cnn --name "Baseline CNN (from scratch)"
+  python scripts/export_game_predictions.py --run outputs/runs/2026-11-14_probe_streetclip_p1 \
+      --key streetclip_probe --name "StreetCLIP + linear probe"
 """
 
 import argparse
 import json
 
+import joblib
 import numpy as np
 import pandas as pd
 import torch
@@ -28,8 +35,27 @@ from tqdm import tqdm
 
 from geoguessr_ai.config import load_config, load_country_codes, project_path
 from geoguessr_ai.data import ManifestDataset, build_transforms
-from geoguessr_ai.gradcam import GradCAM
+from geoguessr_ai.encoders import StreetCLIPWithProbe, load_streetclip, preprocessing
+from geoguessr_ai.gradcam import GradCAM, ViTGradCAM
 from geoguessr_ai.models import build_model
+
+
+def load_explainer(cfg: dict, run_dir, n_classes: int, device) -> dict:
+    """Model wrapped in the right Grad-CAM, plus its preprocessing."""
+    if cfg["model"] == "linear_probe_streetclip":
+        clip, _ = load_streetclip(device)
+        model = StreetCLIPWithProbe(clip, joblib.load(run_dir / "probe.joblib")).eval()
+        transform, resize, crop = preprocessing("streetclip")
+        return {"cam": ViTGradCAM(model, grid=crop // 14), "transform": transform,
+                "decode_height": resize, "crop_fraction": crop / resize, "batch_size": 16,
+                "heatmap": "Grad-CAM (ViT patches)"}
+    model = build_model(cfg["model"], n_classes).to(device)
+    model.load_state_dict(torch.load(run_dir / "best_model.pt", map_location=device))
+    return {"cam": GradCAM(model, model.features[-1]),
+            "transform": build_transforms(cfg["image"], cfg["augmentation"], train=False),
+            "decode_height": cfg["image"]["resize_height"],
+            "crop_fraction": cfg["image"]["crop_size"] / cfg["image"]["resize_height"],
+            "batch_size": 64, "heatmap": "Grad-CAM"}
 
 
 def place_name(row) -> str:
@@ -63,16 +89,14 @@ def main() -> None:
                "longitude": float(r["longitude"]), "place": place_name(r)} for _, r in manifest.iterrows()]
     json.dump(images, open(out_dir / "images.json", "w", encoding="utf-8"), ensure_ascii=False)
 
-    model = build_model(cfg["model"], len(countries)).to(device)
-    model.load_state_dict(torch.load(run_dir / "best_model.pt", map_location=device))
-    cam = GradCAM(model, model.features[-1])
+    explainer = load_explainer(cfg, run_dir, len(countries), device)
     dataset = ManifestDataset(manifest_path, project_path(data_cfg["paths"]["images_dir"]), countries,
-                              build_transforms(cfg["image"], cfg["augmentation"], train=False),
-                              cfg["image"]["resize_height"])
+                              explainer["transform"], explainer["decode_height"])
 
     all_probs, all_maps = [], []
-    for batch, _ in tqdm(DataLoader(dataset, batch_size=64, num_workers=2), desc=f"{args.key} on {args.split}"):
-        heatmaps, logits = cam(batch.to(device))
+    loader = DataLoader(dataset, batch_size=explainer["batch_size"], num_workers=2)
+    for batch, _ in tqdm(loader, desc=f"{args.key} on {args.split}", mininterval=10):
+        heatmaps, logits = explainer["cam"](batch.to(device))
         all_probs.append(logits.softmax(dim=1).cpu().numpy())
         all_maps.append((heatmaps.cpu().numpy() * 255).round().astype(np.uint8))
     probs = np.concatenate(all_probs)
@@ -86,9 +110,9 @@ def main() -> None:
     previous = next((m for m in registry if m["key"] == args.key), {})
     registry = [m for m in registry if m["key"] != args.key]
     registry.append({"key": args.key, "name": args.name, "run": run_dir.name,
-                     "val_accuracy": round(metrics["accuracy"], 4), "heatmap": "Grad-CAM",
+                     "val_accuracy": round(metrics["accuracy"], 4), "heatmap": explainer["heatmap"],
                      # The model sees a centered square covering this fraction of the image height.
-                     "crop_fraction": cfg["image"]["crop_size"] / cfg["image"]["resize_height"],
+                     "crop_fraction": explainer["crop_fraction"],
                      "splits": sorted(set(previous.get("splits", [])) | {args.split})})
     json.dump(registry, open(registry_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 

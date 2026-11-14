@@ -19,6 +19,7 @@ Na raiz do projeto, com o ambiente `.venv` ativado:
 ```bash
 # 1. Pré-calcular as previsões de um modelo (uma vez por modelo)
 python scripts/export_game_predictions.py --run outputs/runs/2026-11-14_baseline_cnn_p1 --key baseline_cnn --name "Baseline CNN (from scratch)"
+python scripts/export_game_predictions.py --run outputs/runs/2026-11-14_probe_streetclip_p1 --key streetclip_probe --name "StreetCLIP + linear probe"
 
 # 2. Ligar o servidor
 python webapp/backend/main.py

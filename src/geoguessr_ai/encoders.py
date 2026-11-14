@@ -74,6 +74,43 @@ class _StreetCLIPImage(nn.Module):
         return self.clip.get_image_features(pixel_values=x)
 
 
+class StreetCLIPWithProbe(nn.Module):
+    """StreetCLIP image tower + the trained linear probe, as one differentiable model.
+
+    Reproduces the scikit-learn pipeline (StandardScaler + LogisticRegression) in PyTorch, so
+    gradients can flow from a country score back to the image (needed for heatmaps).
+    """
+
+    def __init__(self, clip_model, probe_pipeline):
+        super().__init__()
+        scaler, classifier = probe_pipeline[0], probe_pipeline[-1]
+        device = next(clip_model.parameters()).device
+        self.clip = clip_model
+        self.register_buffer("mean", torch.tensor(scaler.mean_, dtype=torch.float32, device=device))
+        self.register_buffer("scale", torch.tensor(scaler.scale_, dtype=torch.float32, device=device))
+        self.register_buffer("weight", torch.tensor(classifier.coef_, dtype=torch.float32, device=device))
+        self.register_buffer("bias", torch.tensor(classifier.intercept_, dtype=torch.float32, device=device))
+
+    def classify(self, features):
+        return ((features.float() - self.mean) / self.scale) @ self.weight.T + self.bias
+
+    def forward(self, x):
+        return self.classify(self.clip.get_image_features(pixel_values=x))
+
+    def tokens(self, x):
+        """Token representations entering the last transformer block (B x 577 x 1024)."""
+        out = self.clip.vision_model(pixel_values=x, output_hidden_states=True)
+        return out.hidden_states[-2]
+
+    def head(self, tokens):
+        """Last transformer block + image projection + linear probe."""
+        vision = self.clip.vision_model
+        hidden = vision.encoder.layers[-1](tokens, None, None)
+        hidden = hidden[0] if isinstance(hidden, tuple) else hidden  # depends on transformers version
+        pooled = vision.post_layernorm(hidden[:, 0])
+        return self.classify(self.clip.visual_projection(pooled))
+
+
 def load_streetclip(device):
     """Full StreetCLIP model (image + text towers) and its tokenizer, in half precision on GPU."""
     from transformers import CLIPModel, CLIPTokenizer
@@ -85,12 +122,25 @@ def load_streetclip(device):
     return model, CLIPTokenizer.from_pretrained(STREETCLIP_ID)
 
 
+PREPROCESSING = {  # name -> (resize, crop, mean, std, embedding size)
+    "efficientnet_b0": (256, 224, IMAGENET_MEAN, IMAGENET_STD, 1280),
+    "streetclip": (336, 336, CLIP_MEAN, CLIP_STD, 768),
+}
+
+
+def preprocessing(name: str):
+    """(transform, resize, crop) expected by an encoder's pretrained weights."""
+    resize, crop, mean, std, _ = PREPROCESSING[name]
+    return _transform(resize, crop, mean, std), resize, crop
+
+
 def build_encoder(name: str, device) -> Encoder:
     if name == "efficientnet_b0":
         model = _EfficientNetFeatures().to(device).eval()
-        return Encoder(name, model, _transform(256, 224, IMAGENET_MEAN, IMAGENET_STD), 256, 224, 1280)
-    if name == "streetclip":
+    elif name == "streetclip":
         clip, _ = load_streetclip(device)
         model = _StreetCLIPImage(clip).eval()
-        return Encoder(name, model, _transform(336, 336, CLIP_MEAN, CLIP_STD), 336, 336, 768)
-    raise ValueError(f"unknown encoder: {name}")
+    else:
+        raise ValueError(f"unknown encoder: {name}")
+    transform, resize, crop = preprocessing(name)
+    return Encoder(name, model, transform, resize, crop, PREPROCESSING[name][4])

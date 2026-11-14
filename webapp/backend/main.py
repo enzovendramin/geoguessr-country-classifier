@@ -87,7 +87,7 @@ def check_model(key: str) -> dict:
 def get_config():
     """Countries, available models and game settings."""
     models = [{"key": m["key"], "name": m["name"], "val_accuracy": m["val_accuracy"], "heatmap": m["heatmap"]}
-              for m in MODELS.values()]
+              for m in sorted(MODELS.values(), key=lambda m: -m["val_accuracy"])]  # best model first
     return {"split": SPLIT, "rounds": ROUNDS, "countries": COUNTRIES, "models": models}
 
 

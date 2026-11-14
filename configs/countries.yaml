@@ -1,22 +1,22 @@
 # The 16 countries of V1 (decided 2026-11-13). Do not change during the main comparison.
 # All meet the eligibility rules in configs/data.yaml (checked by scripts/count_eligible_countries.py).
 # drive_side is our own table: the OSV-5M drive_side column is wrong for GB.
-# name_pt is the name shown in the web game.
+# name is the name shown in the web game.
 
 countries:
-  - {code: US, name: United States,  name_pt: Estados Unidos, region: North America,  drive_side: right, rationale: "reference; hard pair with CA"}
-  - {code: CA, name: Canada,         name_pt: Canadá,         region: North America,  drive_side: right, rationale: "hard pair with US"}
-  - {code: MX, name: Mexico,         name_pt: México,         region: Latin America,  drive_side: right, rationale: "Spanish in the Americas"}
-  - {code: BR, name: Brazil,         name_pt: Brasil,         region: South America,  drive_side: right, rationale: "Portuguese in the Americas; language pair with PT"}
-  - {code: AR, name: Argentina,      name_pt: Argentina,      region: South America,  drive_side: right, rationale: "neighbour of BR with a different language"}
-  - {code: GB, name: United Kingdom, name_pt: Reino Unido,    region: Europe,         drive_side: left,  rationale: "left-hand traffic in Europe"}
-  - {code: FR, name: France,         name_pt: França,         region: Europe,         drive_side: right, rationale: "Western Europe, very good coverage"}
-  - {code: ES, name: Spain,          name_pt: Espanha,        region: Europe,         drive_side: right, rationale: "hard pair with PT"}
-  - {code: PT, name: Portugal,       name_pt: Portugal,       region: Europe,         drive_side: right, rationale: "hard pair with ES"}
-  - {code: RU, name: Russia,         name_pt: Rússia,         region: Europe/Asia,    drive_side: right, rationale: "Cyrillic script; wide range of landscapes"}
-  - {code: TR, name: Turkey,         name_pt: Turquia,        region: Europe/Asia,    drive_side: right, rationale: "only Middle East representative"}
-  - {code: JP, name: Japan,          name_pt: Japão,          region: East Asia,      drive_side: left,  rationale: "Japanese script; left-hand traffic"}
-  - {code: TH, name: Thailand,       name_pt: Tailândia,      region: Southeast Asia, drive_side: left,  rationale: "Thai script; left-hand traffic"}
-  - {code: AU, name: Australia,      name_pt: Austrália,      region: Oceania,        drive_side: left,  rationale: "hard pair with NZ"}
-  - {code: NZ, name: New Zealand,    name_pt: Nova Zelândia,  region: Oceania,        drive_side: left,  rationale: "hard pair with AU"}
-  - {code: ZA, name: South Africa,   name_pt: África do Sul,  region: Africa,         drive_side: left,  rationale: "only African representative; left-hand traffic"}
+  - {code: US, name: United States,  region: North America,  drive_side: right, rationale: "reference; hard pair with CA"}
+  - {code: CA, name: Canada,         region: North America,  drive_side: right, rationale: "hard pair with US"}
+  - {code: MX, name: Mexico,         region: Latin America,  drive_side: right, rationale: "Spanish in the Americas"}
+  - {code: BR, name: Brazil,         region: South America,  drive_side: right, rationale: "Portuguese in the Americas; language pair with PT"}
+  - {code: AR, name: Argentina,      region: South America,  drive_side: right, rationale: "neighbour of BR with a different language"}
+  - {code: GB, name: United Kingdom, region: Europe,         drive_side: left,  rationale: "left-hand traffic in Europe"}
+  - {code: FR, name: France,         region: Europe,         drive_side: right, rationale: "Western Europe, very good coverage"}
+  - {code: ES, name: Spain,          region: Europe,         drive_side: right, rationale: "hard pair with PT"}
+  - {code: PT, name: Portugal,       region: Europe,         drive_side: right, rationale: "hard pair with ES"}
+  - {code: RU, name: Russia,         region: Europe/Asia,    drive_side: right, rationale: "Cyrillic script; wide range of landscapes"}
+  - {code: TR, name: Turkey,         region: Europe/Asia,    drive_side: right, rationale: "only Middle East representative"}
+  - {code: JP, name: Japan,          region: East Asia,      drive_side: left,  rationale: "Japanese script; left-hand traffic"}
+  - {code: TH, name: Thailand,       region: Southeast Asia, drive_side: left,  rationale: "Thai script; left-hand traffic"}
+  - {code: AU, name: Australia,      region: Oceania,        drive_side: left,  rationale: "hard pair with NZ"}
+  - {code: NZ, name: New Zealand,    region: Oceania,        drive_side: left,  rationale: "hard pair with AU"}
+  - {code: ZA, name: South Africa,   region: Africa,         drive_side: left,  rationale: "only African representative; left-hand traffic"}

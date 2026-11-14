@@ -39,7 +39,7 @@ JET = (colormaps["jet"](np.linspace(0, 1, 256))[:, :3] * 255).astype(np.uint8)  
 
 
 def load_game_data():
-    countries = [{"code": c["code"], "name": c["name_pt"]} for c in load_config("countries")["countries"]]
+    countries = [{"code": c["code"], "name": c["name"]} for c in load_config("countries")["countries"]]
     images = {img["id"]: img for img in json.load(open(GAME_DIR / SPLIT / "images.json", encoding="utf-8"))}
     ids_by_country = {}
     for img in images.values():

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,46 +10,46 @@
 <body>
   <header>
     <h1>GeoGuessr AI</h1>
-    <p class="subtitle">Você contra a IA: de que país é esta foto?</p>
+    <p class="subtitle">You against the AI: which country is this photo from?</p>
   </header>
 
   <main>
     <!-- Start screen -->
     <section id="start-screen" class="card">
-      <h2>Nova partida</h2>
-      <p>10 rodadas. Em cada uma, adivinhe o país da foto e compare com o palpite da IA.</p>
-      <label for="model-select">Modelo da IA</label>
+      <h2>New game</h2>
+      <p>10 rounds. In each one, guess the country of the photo and compare with the AI's guess.</p>
+      <label for="model-select">AI model</label>
       <select id="model-select"></select>
       <p id="split-note" class="note"></p>
-      <button id="start-button" class="primary">Começar partida</button>
+      <button id="start-button" class="primary">Start game</button>
     </section>
 
     <!-- Game screen -->
     <section id="game-screen" hidden>
       <div class="status-bar">
         <span id="round-label"></span>
-        <span class="score">Você <strong id="player-score">0</strong> × <strong id="ai-score">0</strong> IA</span>
+        <span class="score">You <strong id="player-score">0</strong> × <strong id="ai-score">0</strong> AI</span>
       </div>
 
-      <div class="photo-wrapper"><img id="photo" alt="Foto de rua da rodada"></div>
+      <div class="photo-wrapper"><img id="photo" alt="Street photo of this round"></div>
 
-      <h3 id="question">Qual é o país?</h3>
+      <h3 id="question">Which country is it?</h3>
       <div id="country-buttons" class="country-grid"></div>
 
       <div id="result" hidden>
-        <p id="verdict" class="verdict"></p>
+        <div class="card verdict-card"><p id="verdict" class="verdict"></p></div>
         <div class="result-grid">
           <div class="card">
-            <h4>Palpite da IA</h4>
+            <h4>AI's guess</h4>
             <div id="ai-bars"></div>
           </div>
           <div class="card">
-            <h4>Onde a IA olhou</h4>
-            <img id="heatmap" class="heatmap" alt="Mapa de calor do modelo">
-            <p class="note">A IA vê só o quadrado central da foto. Vermelho = regiões que mais pesaram na decisão.</p>
+            <h4>Where the AI looked</h4>
+            <img id="heatmap" class="heatmap" alt="Model heatmap">
+            <p class="note">The AI only sees the central square of the photo. Red = regions that weighed most in its decision.</p>
           </div>
           <div class="card wide">
-            <h4>Local real: <span id="place"></span></h4>
+            <h4>Actual location: <span id="place"></span></h4>
             <div id="map"></div>
           </div>
         </div>
@@ -59,19 +59,19 @@
 
     <!-- End screen -->
     <section id="end-screen" class="card" hidden>
-      <h2>Fim da partida</h2>
+      <h2>Game over</h2>
       <p id="final-score" class="final-score"></p>
       <table id="summary">
-        <thead><tr><th>#</th><th>País certo</th><th>Você</th><th>IA</th></tr></thead>
+        <thead><tr><th>#</th><th>Correct country</th><th>You</th><th>AI</th></tr></thead>
         <tbody></tbody>
       </table>
-      <button id="restart-button" class="primary">Jogar de novo</button>
+      <button id="restart-button" class="primary">Play again</button>
     </section>
 
     <p id="error" class="error" hidden></p>
   </main>
 
-  <footer>Imagens: Mapillary (CC BY-SA 4.0), via OpenStreetView-5M · Mapa: © OpenStreetMap</footer>
+  <footer>Images: Mapillary (CC BY-SA 4.0), via OpenStreetView-5M · Map: © OpenStreetMap</footer>
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="app.js"></script>

@@ -1,5 +1,7 @@
 :root {
-  --bg: #f4f5f7;
+  --bg: #34557d;          /* slightly darkened blue */
+  --on-bg: #f1f5fb;       /* text placed directly on the blue background */
+  --on-bg-muted: #c3d1e4;
   --surface: #ffffff;
   --text: #1d2330;
   --muted: #667085;
@@ -23,13 +25,13 @@ body {
   line-height: 1.45;
 }
 
-header { text-align: center; padding: 24px 16px 8px; }
+header { text-align: center; padding: 24px 16px 8px; color: var(--on-bg); }
 header h1 { margin: 0; font-size: 1.9rem; }
-.subtitle { margin: 4px 0 0; color: var(--muted); }
+.subtitle { margin: 4px 0 0; color: var(--on-bg-muted); }
 
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
 
-footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 24px 16px; }
+footer { text-align: center; color: var(--on-bg-muted); font-size: 0.8rem; padding: 24px 16px; }
 
 .card {
   background: var(--surface);
@@ -64,13 +66,14 @@ button:disabled { cursor: default; }
   align-items: center;
   margin-bottom: 10px;
   font-weight: 600;
+  color: var(--on-bg);
 }
 .score strong { font-size: 1.2rem; }
 
 .photo-wrapper { background: #000; border-radius: var(--radius); overflow: hidden; text-align: center; }
 #photo { display: block; width: 100%; max-height: 520px; object-fit: contain; margin: 0 auto; }
 
-#question { text-align: center; margin: 18px 0 10px; }
+#question { text-align: center; margin: 18px 0 10px; color: var(--on-bg); }
 
 .country-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .country {
@@ -86,7 +89,8 @@ button:disabled { cursor: default; }
 .country.wrong { background: var(--ko-bg); border-color: var(--ko); color: var(--ko); opacity: 1; font-weight: 700; }
 
 #result { margin-top: 18px; }
-.verdict { text-align: center; font-size: 1.1rem; margin: 0 0 14px; }
+.verdict-card { margin-bottom: 12px; }
+.verdict { text-align: center; font-size: 1.1rem; margin: 0; }
 .guesses { display: flex; justify-content: center; gap: 24px; margin-top: 6px; font-size: 1rem; }
 .ok { color: var(--ok); font-weight: 600; }
 .ko { color: var(--ko); font-weight: 600; }
@@ -111,7 +115,7 @@ button:disabled { cursor: default; }
 table { width: 100%; border-collapse: collapse; margin-top: 12px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 0.95rem; }
 
-.error { color: var(--ko); text-align: center; font-weight: 600; }
+.error { color: #fff; background: var(--ko); border-radius: 8px; padding: 10px; text-align: center; font-weight: 600; }
 
 @media (max-width: 640px) {
   .country-grid { grid-template-columns: repeat(2, 1fr); }

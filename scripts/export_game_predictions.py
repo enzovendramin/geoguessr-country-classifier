@@ -13,7 +13,7 @@ and outputs/game/models.json, the list of models available in the game.
 
 Usage:
   python scripts/export_game_predictions.py --run outputs/runs/2026-11-14_baseline_cnn_p1 \
-      --key baseline_cnn --name "Baseline CNN (do zero)"
+      --key baseline_cnn --name "Baseline CNN (from scratch)"
 """
 
 import argparse

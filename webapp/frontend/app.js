@@ -25,7 +25,7 @@ async function api(path, options) {
 }
 
 function showError(error) {
-  $("error").textContent = `Erro: ${error.message}. O servidor está rodando?`;
+  $("error").textContent = `Error: ${error.message}. Is the server running?`;
   $("error").hidden = false;
 }
 
@@ -48,16 +48,16 @@ async function init() {
 
   const select = $("model-select");
   for (const m of state.config.models) {
-    const option = element("option", null, `${m.name} — ${(m.val_accuracy * 100).toFixed(1)}% de acerto na validação`);
+    const option = element("option", null, `${m.name} — ${(m.val_accuracy * 100).toFixed(1)}% validation accuracy`);
     option.value = m.key;
     select.append(option);
   }
   $("split-note").textContent = state.config.split === "val"
-    ? "Fotos do conjunto de validação (o conjunto de teste fica reservado para a avaliação final)."
-    : "Fotos do conjunto de teste.";
+    ? "Photos from the validation set (the test set is kept for the final evaluation)."
+    : "Photos from the test set.";
   if (state.config.models.length === 0) {
     $("start-button").disabled = true;
-    $("split-note").textContent = "Nenhum modelo exportado. Rode scripts/export_game_predictions.py.";
+    $("split-note").textContent = "No model exported yet. Run scripts/export_game_predictions.py.";
   }
 
   const grid = $("country-buttons");
@@ -86,7 +86,7 @@ async function startGame() {
 function showRound() {
   state.answered = false;
   const imageId = state.rounds[state.index];
-  $("round-label").textContent = `Rodada ${state.index + 1} de ${state.rounds.length}`;
+  $("round-label").textContent = `Round ${state.index + 1} of ${state.rounds.length}`;
   $("photo").src = `/api/images/${imageId}`;
   $("result").hidden = true;
   $("question").hidden = false;
@@ -124,7 +124,7 @@ async function guess(code) {
   renderBars(answer.model_top3, answer.country);
   $("heatmap").src = `/api/heatmaps/${state.model}/${imageId}.png`;
   $("place").textContent = [answer.place, countryName(answer.country)].filter(Boolean).join(", ");
-  $("next-button").textContent = state.index + 1 < state.rounds.length ? "Próxima rodada →" : "Ver resultado final";
+  $("next-button").textContent = state.index + 1 < state.rounds.length ? "Next round →" : "See final result";
   $("question").hidden = true;
   $("result").hidden = false;
   updateScore();
@@ -140,8 +140,8 @@ function nextRound() {
 
 function showEnd() {
   const { playerScore, aiScore } = state;
-  const outcome = playerScore > aiScore ? "Você venceu!" : playerScore < aiScore ? "A IA venceu!" : "Empate!";
-  $("final-score").textContent = `Você ${playerScore} × ${aiScore} IA — ${outcome}`;
+  const outcome = playerScore > aiScore ? "You win!" : playerScore < aiScore ? "The AI wins!" : "Draw!";
+  $("final-score").textContent = `You ${playerScore} × ${aiScore} AI — ${outcome}`;
   const body = $("summary").querySelector("tbody");
   body.replaceChildren();
   state.history.forEach((round, i) => {
@@ -166,11 +166,11 @@ function updateScore() {
 function renderVerdict(answer, code, playerCorrect, aiCorrect) {
   const verdict = $("verdict");
   verdict.replaceChildren();
-  verdict.append("Resposta certa: ", element("strong", null, countryName(answer.country)));
+  verdict.append("Correct answer: ", element("strong", null, countryName(answer.country)));
   const line = element("span", "guesses");
   line.append(
-    element("span", playerCorrect ? "ok" : "ko", `Você: ${playerCorrect ? "✔" : "✘"} ${countryName(code)}`),
-    element("span", aiCorrect ? "ok" : "ko", `IA: ${aiCorrect ? "✔" : "✘"} ${countryName(answer.model_guess)}`),
+    element("span", playerCorrect ? "ok" : "ko", `You: ${playerCorrect ? "✔" : "✘"} ${countryName(code)}`),
+    element("span", aiCorrect ? "ok" : "ko", `AI: ${aiCorrect ? "✔" : "✘"} ${countryName(answer.model_guess)}`),
   );
   verdict.append(line);
 }

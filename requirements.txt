@@ -13,5 +13,9 @@ matplotlib==3.10.6
 tqdm==4.67.3
 huggingface_hub==0.36.2
 
+# Web game (webapp/)
+fastapi==0.139.0
+uvicorn==0.50.2
+
 # Notebooks
 ipykernel==7.1.0

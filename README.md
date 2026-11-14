@@ -14,6 +14,7 @@ scripts/     programas executados em cada etapa
 src/         código reutilizável (pacote geoguessr_ai)
 notebooks/   explorações e gráficos
 outputs/     resultados e modelos treinados (fora do git)
+webapp/      jogo web (FastAPI + HTML/CSS/JavaScript), ver webapp/README.md
 ```
 
 ## Instalação

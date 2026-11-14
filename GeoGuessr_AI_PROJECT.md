@@ -52,6 +52,9 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Seleção da época | Guardar os pesos da época com melhor accuracy de validação | Definido em 2026-11-13 |
 | Métrica top-3 | Incluir top-3 accuracy nas métricas | Definido |
 | Foco do desenvolvimento | Construir e aprimorar um modelo principal, não fazer benchmark exaustivo de arquiteturas. O baseline do zero não será otimizado | Definido |
+| Jogo web — arquitetura | Previsões e heatmaps **pré-calculados** por `scripts/export_game_predictions.py`; servidor **FastAPI** só entrega dados; página em **HTML/CSS/JavaScript puro** (sem framework); mapa com **Leaflet** + OpenStreetMap. Código em `webapp/` | Definido em 2026-11-14 |
+| Jogo web — regras | Partidas de **10 rodadas**; país sorteado uniformemente e depois uma imagem dele; botões com o **nome do país** (bandeiras talvez depois); após o palpite: resposta, top-3 da IA, heatmap e **mapa com o local real** | Definido em 2026-11-14 |
+| Jogo web — imagens | **Validação** durante o desenvolvimento; **teste** só no fim do projeto (`GAME_SPLIT=test`), para não "espiar" o teste | Definido em 2026-11-14 |
 | Documentação | Dois documentos: este (planos e decisões) e `GeoGuessr_AI_RESULTS.md` (resultados e comentários). Análise conjunta no fim do projeto | Definido em 2026-11-14 |
 | Explicabilidade | Investigar heatmaps de regiões relevantes na imagem | Extensão futura |
 | Pistas de jogadores | Investigar linguagem, direção do tráfego e posição do Sol, aprendidas implicitamente ou fornecidas explicitamente | Extensão futura |
@@ -221,8 +224,8 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
 - [ ] Analisar resultados antes de decidir expansão (P3/P4, fine-tuning no DCE).
-- [ ] Desenvolver interface simples de jogo.
-- [ ] (Futuro) Adicionar heatmaps de atribuição ao modelo selecionado.
+- [x] Desenvolver interface simples de jogo. **Primeira versão em 2026-11-14** (`webapp/`), com o baseline e Grad-CAM. Ordem alterada: feita antes da Etapa 5; novos modelos entram só com uma nova exportação.
+- [ ] (Futuro) Adicionar heatmaps de atribuição ao modelo selecionado. Grad-CAM já existe para CNNs (baseline; serve também para a EfficientNet); o StreetCLIP (Transformer) exigirá outra técnica.
 - [ ] (Futuro) Avaliar pistas de jogadores com testes de ablação e, se pertinente, módulos explícitos.
 
 ## 8. Perguntas ainda abertas
@@ -259,6 +262,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Removido o modo de download por zip inteiro (plano B), que não foi usado nem testado. |
 | 2026-11-14 | Mantido o OSV-5M sem filtro de qualidade. Definido o pré-processamento do baseline (224×224, recorte quadrado, sem espelhamento, melhor época pela validação). Etapa 4 concluída (baseline 47,8% na validação). |
 | 2026-11-14 | Documentação dividida em dois arquivos: planos e decisões (este) e resultados e comentários (`GeoGuessr_AI_RESULTS.md`). |
+| 2026-11-14 | Grad-CAM no baseline. Jogo web antecipado para antes da Etapa 5: FastAPI + JavaScript puro + Leaflet, previsões pré-calculadas, 10 rodadas, nomes dos países, mapa do local real, imagens de validação. |
 
 ---
 

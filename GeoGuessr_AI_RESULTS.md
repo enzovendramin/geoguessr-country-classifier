@@ -12,6 +12,9 @@ Resumo de todos os treinos avaliados. Acaso com 16 países: 6,25%.
 |---|---|---|---|---|---:|---:|---:|---|
 | 2026-11-14 | Smoke test | CNN do zero (1,18 M) | P0 (3.200), 2 épocas | validação | 13,7% | 31,5% | 0,115 | (descartável) |
 | 2026-11-14 | Baseline V0 | CNN do zero (1,18 M) | P1 (16.000), 30 épocas | validação | **47,8%** | **72,4%** | **0,474** | `outputs/runs/2026-11-14_baseline_cnn_p1/` |
+| 2026-11-14 | Etapa 5 | EfficientNet-B0 congelada + linear (C = 0,003) | P1 (16.000) | validação | 45,8% | 71,4% | 0,456 | `outputs/runs/2026-11-14_probe_efficientnet_b0_p1/` |
+| 2026-11-14 | Etapa 5 | StreetCLIP zero-shot | nenhum | validação | 84,3% | 97,2% | 0,842 | `outputs/runs/2026-11-14_zero_shot_streetclip/` |
+| 2026-11-14 | Etapa 5 ★ | **StreetCLIP congelado + linear (C = 0,01)**, modelo principal | P1 (16.000) | validação | **90,7%** | **98,6%** | **0,907** | `outputs/runs/2026-11-14_probe_streetclip_p1/` |
 
 ---
 
@@ -112,9 +115,57 @@ O resultado ficou acima do palpite feito antes do treino (20–35%).
 - O pico à esquerda do centro coincide com a posição da linha central da pista em países de mão direita (maioria dos 16). **Hipótese** a examinar junto com o teste de espelhamento.
 - Limite: com 14×14 de resolução, o mapa indica regiões, não objetos finos (não dá para afirmar que o modelo "lê" placas).
 
-### 2.2 Etapa 5 — Modelos pré-treinados
+### 2.2 Etapa 5 — Modelos pré-treinados (2026-11-14)
 
-*Pendente.*
+**Protocolo** (decidido antes dos resultados; ver decisões): encoder congelado, embeddings extraídos uma vez (`scripts/extract_embeddings.py`), classificador linear (`scripts/train_linear_probe.py`: padronização + regressão logística multinomial, regularização C escolhida na validação) treinado em P1 (16.000) e avaliado na validação (8.000). Critério de escolha: maior accuracy; diferença < 1 p.p. → o mais leve.
+
+**EfficientNet-B0 (ImageNet) + classificador linear:** embeddings de 1.280 números; extração das 24.000 imagens em ~1 min.
+
+| C | Acc. treino | Acc. validação |
+|---:|---:|---:|
+| 0,001 | 57,3% | 44,6% |
+| **0,003** | 64,7% | **45,8%** |
+| 0,01 | 71,3% | 44,7% |
+| 0,03 | 75,8% | 42,4% |
+| 0,1 | 79,3% | 40,4% |
+| 1 | 83,8% | 37,7% |
+
+Melhor (C = 0,003): accuracy **45,8%**, top-3 **71,4%**, macro-F1 **0,456**, ou seja, **abaixo do baseline treinado do zero (47,8%)**. Com menos regularização, o classificador decora o treino (até 84%) e piora na validação. **Interpretação (hipótese):** os embeddings do ImageNet descrevem objetos (animais, veículos, utensílios), e não as pistas de país (vegetação, marcações, estilo das estradas); uma CNN pequena treinada para a tarefa extrai pistas mais úteis do que um encoder genérico congelado. Por país, a mesma ordem do baseline: TH/JP/AU/ZA/NZ no topo (55–59%), PT/FR/ES embaixo (32–34%).
+
+**StreetCLIP + classificador linear:** embeddings de 768 números (espaço comum imagem/texto do CLIP); extração a ~28 imagens/s (24.000 imagens em ~14 min; 1,7 GB de memória de GPU).
+
+| C | Acc. treino | Acc. validação |
+|---:|---:|---:|
+| 0,001 | 91,9% | 90,1% |
+| 0,003 | 93,2% | 90,6% |
+| **0,01** | 95,4% | **90,7%** |
+| 0,03 | 97,1% | 90,4% |
+| 0,1 | 98,6% | 89,6% |
+| 1 | 99,8% | 88,2% |
+
+Melhor (C = 0,01): accuracy **90,7%**, top-3 **98,6%**, macro-F1 **0,907**: **+42,9 pontos sobre o baseline**. O resultado é estável em toda a faixa de C (88–91%).
+
+**StreetCLIP zero-shot** (`scripts/zero_shot_streetclip.py`; nenhum treino nos nossos dados, rótulos = nomes dos países): accuracy **84,3%**, top-3 **97,2%**, macro-F1 **0,842**. O classificador linear treinado em P1 acrescenta +6,4 pontos, principalmente nos países fracos do zero-shot: PT 56% → 79%, AR 69% → 89%, ES 67% → 75%.
+
+**Acurácia por país (StreetCLIP + linear):**
+
+| País | Acc. | País | Acc. | País | Acc. | País | Acc. |
+|---|---:|---|---:|---|---:|---|---:|
+| TH | 97% | JP | 96% | CA | 91% | AR | 89% |
+| AU | 97% | NZ | 96% | US | 90% | BR | 88% |
+| ZA | 96% | RU | 95% | MX | 90% | FR | 88% |
+| GB | 96% | | | TR | 89% | PT | 79% |
+| | | | | | | ES | **75%** |
+
+**Confusões que restam** (`confusion_matrix_val.png`): praticamente só entre vizinhos: **ES ↔ PT** (12% e 11%), **US ↔ CA** (5% e 6%), **FR ↔ ES** (6% em cada direção). O resto da matriz é quase só a diagonal.
+
+**Escolha do modelo principal (aplicando o critério fixado antes):** StreetCLIP + classificador linear (90,7%) contra EfficientNet-B0 + linear (45,8%): diferença de 44,9 pontos, muito acima do limite de 1 ponto. **Escolhido: StreetCLIP + classificador linear.**
+
+**Ressalvas e comentários:**
+- **Possível sobreposição com o pré-treino** (ver decisões): os dados de pré-treino do StreetCLIP não foram divulgados. Se incluírem fotos do Mapillary, parte das nossas imagens de validação (e de teste) pode ter sido vista no pré-treino, o que inflaria os números. Não há como verificar. O zero-shot já em 84% é compatível tanto com um modelo realmente bom quanto com alguma sobreposição.
+- A escolha de C e a seleção do modelo usaram a validação; o número de validação tende a ser um pouco otimista. O teste dirá o valor final.
+- O ganho enorme do StreetCLIP sobre a EfficientNet mostra que **o pré-treino específico para geolocalização** é o que importa, não o pré-treino em si.
+- Ainda há margem de melhoria justamente nos pares difíceis escolhidos de propósito (ES × PT, US × CA).
 
 ### 2.3 Etapa 6 — Experimento de balanceamento
 
@@ -127,11 +178,12 @@ O resultado ficou acima do palpite feito antes do treino (20–35%).
 - **Memória no Windows (2026-11-14):** cada processo auxiliar do DataLoader carrega sua própria cópia do PyTorch (~2 GB reservados; o processo principal reserva ~5,8 GB). Com 8 workers de treino + 8 de validação, o limite de memória do Windows estourou (`RuntimeError: bad allocation`). Solução: 2 workers por carregador. O arquivo de paginação do Windows é gerenciado automaticamente e cresce durante o treino (de 8,7 para 9,5 GB).
 - **Decodificação JPEG em meia resolução** (*draft mode* do Pillow): 855 contra 433 imagens/s por processo, sem alterar o resultado, porque a imagem seria reduzida a 256 px de altura de qualquer forma.
 - Com essas mudanças, o treino passou a ser limitado pela GPU (99% de uso), não pela leitura das imagens.
+- **Download duplicado do StreetCLIP evitado (2026-11-14):** o repositório só tem `pytorch_model.bin`; ao carregar, a `transformers` 4.57 procurou uma versão *safetensors* numa *pull request* automática (não oficial) do Hub e começou a baixar mais 1,7 GB. Solução: `from_pretrained(..., use_safetensors=False)`, que carrega o arquivo oficial de forma segura (`weights_only`). Também é desligada a importação do TensorFlow (`USE_TF=0`), instalado globalmente e desnecessário.
 
 ## 4. Pontos para a análise final
 
 - Verificar a hipótese do sentido do trânsito (teste de espelhamento) e se os textos sobrepostos das dashcams viram atalho.
 - Verificar o possível atalho do painel/capô do carro (visto no Grad-CAM em previsões muito confiantes da Rússia).
-- Comparar o baseline (47,8%) com os modelos pré-treinados; quantificar o ganho do pré-treino.
+- Ganho do pré-treino: baseline 47,8% → EfficientNet (ImageNet) 45,8% → StreetCLIP zero-shot 84,3% → StreetCLIP + linear 90,7%. Discutir o papel do pré-treino específico de domínio e a ressalva de possível sobreposição com os dados de pré-treino.
 - Acompanhar Portugal e o grupo ES/PT/FR/TR nos próximos modelos.
 - O baseline está em *underfitting*: anotar que ele não foi otimizado de propósito, por ser só o baseline educacional.

@@ -1,8 +1,8 @@
 # GeoGuessr AI — Planos e decisões
 
-> **Status:** Etapas 0–4 concluídas (baseline: 47,8% na validação)  
+> **Status:** Etapas 0–5 concluídas. Modelo principal: **StreetCLIP congelado + classificador linear** (90,7% na validação)  
 > **Última atualização:** 2026-11-14  
-> **Próxima etapa:** Etapa 5 (modelos pré-treinados).  
+> **Próxima etapa:** a decidir (StreetCLIP no jogo, Etapa 6 ou P2).  
 > Este documento registra **planos, regras e decisões**. Medições, resultados e comentários ficam em [GeoGuessr_AI_RESULTS.md](GeoGuessr_AI_RESULTS.md).
 
 ## 1. Visão geral
@@ -58,6 +58,7 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Jogo web — imagens | **Validação** durante o desenvolvimento; **teste** só no fim do projeto (`GAME_SPLIT=test`), para não "espiar" o teste | Definido em 2026-11-14 |
 | Etapa 5 — critério de escolha | Fixado **antes** dos resultados: maior **accuracy na validação**; se a diferença for < 1 ponto percentual (margem de erro de ±1,1 p.p.), escolher o modelo **mais leve** | Definido em 2026-11-14 |
 | Etapa 5 — protocolo | Treino em **P1** (mesmo do baseline); encoder congelado, embeddings extraídos uma vez, sem augmentation; pré-processamento padrão de cada modelo com recorte quadrado central (EfficientNet 224 px, StreetCLIP 336 px); regularização do classificador linear escolhida na validação; zero-shot com os nomes dos países como rótulos | Definido em 2026-11-14 |
+| **Modelo principal** | **StreetCLIP congelado + classificador linear** (C = 0,01), escolhido pelo critério fixado: 90,7% contra 45,8% da EfficientNet-B0 (resultados §2.2) | Definido em 2026-11-14 |
 | StreetCLIP — ressalvas aceitas | Licença **CC BY-NC 4.0** (uso não comercial: ok para o curso e um site gratuito). Dados de pré-treino **não divulgados** (1,1 M fotos de rua, 101 países): possível sobreposição com o Mapillary/OSV-5M, impossível de verificar; registrar como ressalva nos resultados | Aceito em 2026-11-14 |
 | Documentação | Dois documentos: este (planos e decisões) e `GeoGuessr_AI_RESULTS.md` (resultados e comentários). Análise conjunta no fim do projeto | Definido em 2026-11-14 |
 | Explicabilidade | Investigar heatmaps de regiões relevantes na imagem | Extensão futura |
@@ -225,7 +226,7 @@ As etapas 0–6 rodam na máquina local (RTX 3050). O DCE só é necessário dep
 - [x] **Etapa 2 — Manifestos:** sorteio simples com semente fixa, validação separada por zona de 1 km e sequências, P0–P4 aninhados, teste fixo e `train_exp_a`. *Pronto:* o script de verificação não acusa duplicatas nem vazamento, e o aninhamento e as contagens estão corretos. **Concluída em 2026-11-13.**
 - [x] **Etapa 3 — Índice e download:** `scripts/build_shard_index.py`, `scripts/download_images.py` e `scripts/verify_images.py`; baixar P0 + validação + teste (e depois P1). *Pronto:* todas as imagens abrem sem erro. **Concluída em 2026-11-13** (P1 baixado em 2026-11-14).
 - [x] **Etapa 4 — Baseline V0:** CNN do zero (`scripts/train.py`, `configs/baseline_cnn.yaml`); P0 (smoke test) e depois P1. *Pronto:* pipeline completo com métricas na validação. **Concluída em 2026-11-14.** 2 workers por carregador por limitação de memória do Windows (resultados §3).
-- [ ] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação.
+- [x] **Etapa 5 — Modelo principal:** embeddings com encoder congelado (EfficientNet-B0, StreetCLIP) + linear probe; zero-shot do StreetCLIP como referência. *Pronto:* escolha registrada com números de validação. **Concluída em 2026-11-14:** escolhido StreetCLIP + classificador linear (`scripts/extract_embeddings.py`, `scripts/train_linear_probe.py`, `scripts/zero_shot_streetclip.py`).
 - [ ] **Etapa 6 — Balanceamento:** A, A + correção de prior e B, com 3 sementes. *Pronto:* resultados datados com média e variação.
 - [ ] Analisar resultados antes de decidir expansão (P3/P4, fine-tuning no DCE).
 - [x] Desenvolver interface simples de jogo. **Primeira versão em 2026-11-14** (`webapp/`), com o baseline e Grad-CAM. Ordem alterada: feita antes da Etapa 5; novos modelos entram só com uma nova exportação.
@@ -266,6 +267,7 @@ Verificar licença e requisitos de atribuição do dataset e das imagens antes d
 | 2026-11-13 | Removido o modo de download por zip inteiro (plano B), que não foi usado nem testado. |
 | 2026-11-14 | Mantido o OSV-5M sem filtro de qualidade. Definido o pré-processamento do baseline (224×224, recorte quadrado, sem espelhamento, melhor época pela validação). Etapa 4 concluída (baseline 47,8% na validação). |
 | 2026-11-14 | Documentação dividida em dois arquivos: planos e decisões (este) e resultados e comentários (`GeoGuessr_AI_RESULTS.md`). |
+| 2026-11-14 | Etapa 5 concluída: EfficientNet-B0 + linear 45,8%, StreetCLIP zero-shot 84,3%, StreetCLIP + linear 90,7% (validação). Modelo principal: StreetCLIP + linear. Critério e protocolo fixados antes dos resultados. |
 | 2026-11-14 | Grad-CAM no baseline. Jogo web antecipado para antes da Etapa 5: FastAPI + JavaScript puro + Leaflet, previsões pré-calculadas, 10 rodadas, nomes dos países, mapa do local real, imagens de validação. |
 
 ---

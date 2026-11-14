@@ -8,7 +8,12 @@ Each encoder comes with its own standard preprocessing (resize, centered square 
 normalisation), as expected by its pretrained weights.
 """
 
+import os
 from dataclasses import dataclass
+
+# transformers would otherwise also import TensorFlow (installed globally on this machine),
+# which is not used and costs memory.
+os.environ.setdefault("USE_TF", "0")
 
 import torch
 from torch import nn
@@ -72,7 +77,10 @@ class _StreetCLIPImage(nn.Module):
 def load_streetclip(device):
     """Full StreetCLIP model (image + text towers) and its tokenizer, in half precision on GPU."""
     from transformers import CLIPModel, CLIPTokenizer
-    model = CLIPModel.from_pretrained(STREETCLIP_ID)
+    # use_safetensors=False: load the official weights file of the repo (pytorch_model.bin, read
+    # safely with weights_only). Otherwise transformers downloads another 1.7 GB from an unmerged
+    # automatic-conversion pull request on the Hub.
+    model = CLIPModel.from_pretrained(STREETCLIP_ID, use_safetensors=False)
     model = (model.half() if device.type == "cuda" else model).to(device).eval()
     return model, CLIPTokenizer.from_pretrained(STREETCLIP_ID)
 

@@ -2,7 +2,7 @@
 
 > **Status:** Etapas 0–5 concluídas. Modelo principal: **StreetCLIP congelado + classificador linear** (90,7% na validação)  
 > **Última atualização:** 2026-11-14  
-> **Próxima etapa:** a decidir (StreetCLIP no jogo, Etapa 6 ou P2).  
+> **Próxima etapa:** decisões pendentes (confirmar o StreetCLIP como modelo principal; teste com fotos novas do Mapillary?); depois Etapa 6, curva de aprendizado ou P2.  
 > Este documento registra **planos, regras e decisões**. Medições, resultados e comentários ficam em [GeoGuessr_AI_RESULTS.md](GeoGuessr_AI_RESULTS.md).
 
 ## 1. Visão geral

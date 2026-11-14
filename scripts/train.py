@@ -25,10 +25,10 @@ import yaml
 from torch import nn
 from torch.utils.data import DataLoader
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.data import ManifestDataset, build_transforms
-from geoguessr_ai.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix, plot_history
-from geoguessr_ai.models import build_model
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.data import ManifestDataset, build_transforms
+from geoguessr_classifier.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix, plot_history
+from geoguessr_classifier.models import build_model
 
 
 def set_seed(seed: int) -> None:

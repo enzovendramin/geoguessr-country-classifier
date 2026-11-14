@@ -18,9 +18,9 @@ import numpy as np
 import torch
 import yaml
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.encoders import load_streetclip
-from geoguessr_ai.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.encoders import load_streetclip
+from geoguessr_classifier.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix
 
 
 def main() -> None:

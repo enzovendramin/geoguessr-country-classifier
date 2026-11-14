@@ -26,8 +26,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.geo import within_km
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.geo import within_km
 
 COLUMNS = ["id", "latitude", "longitude", "country", "sequence", "quadtree_10_1000", "region", "city"]
 LATLON = ["latitude", "longitude"]

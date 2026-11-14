@@ -1,0 +1,278 @@
+# GeoGuessr Country Classifier — Plans and decisions
+
+> **Status:** stages 0–5 done. Main model: **frozen StreetCLIP + linear classifier** (90.7% validation accuracy)  
+> **Last update:** 2026-11-14  
+> **Next step:** stage 6 (balancing), learning curve, P2 or StreetCLIP fine-tuning.  
+> This document records **plans, rules and decisions**. Measurements, results and comments are in [RESULTS.md](RESULTS.md).
+
+## 1. Overview
+
+Build a computer vision model that **identifies the country of a static street-level image**, and use it in a GeoGuessr-like game to compare human and model guesses.
+
+V1 aims at a **reproducible and incremental** project: it works with a small subset of images and can grow to more data without redesigning the pipeline.
+
+### In scope (V1)
+
+- Classification among a closed set of **16 countries**.
+- Training and evaluation on **OpenStreetView-5M (OSV-5M)** images.
+- A simple game with static images.
+- A controlled comparison between a training distribution proportional to the original one and a balanced one.
+- Progressive growth of the number of images per country.
+
+### Out of scope (V1)
+
+- Predicting latitude and longitude.
+- Moving between images; 360° panoramas.
+- Explicit recognition of language, signs, poles or other clues.
+- Autonomous agents and integration with online GeoGuessr games.
+- Training large models from scratch.
+
+## 2. Decisions
+
+| Area | Decision | Status |
+|---|---|---|
+| Dataset | OSV-5M | Decided for V1 |
+| Image quality | Use OSV-5M **without a quality filter** (many dashcam photos with car hood, reflections or overlaid text; see results §1.5). An automatic CLIP-based filter was considered and not adopted | 2026-11-14 |
+| Task | Multiclass country classification from one image | Decided |
+| Number of countries | 16 in V1, chosen among the eligible ones | Decided |
+| Country list | US, CA, MX, BR, AR, GB, FR, ES, PT, RU, TR, JP, TH, AU, NZ, ZA (`configs/countries.yaml`; see 3.1) | 2026-11-13 |
+| Country eligibility | ≥10,000 images in the official train split **and** ≥500 in the official test split | Decided; 38 eligible (results §1.1) |
+| Training cap | 10,000 images per country | Upper limit, not a download target |
+| Sampling inside a country | Simple random sampling with a fixed seed (natural photo distribution, no geographic re-weighting) | 2026-11-13; re-weighting may be revisited |
+| Validation | 500 images/country from the official train split; every train image closer than 1 km to a validation image, or sharing its Mapillary sequence, is removed from training (same rules as OSV-5M between train and test) | 2026-11-13 |
+| Sequences | The OSV-5M train split has several photos per sequence; no per-sequence cap inside training, but no sequence is shared between train and validation | 2026-11-13 (results §1.3) |
+| Experiment A | Proportional to the original train frequency, with a floor of 200/country (not triggered: minimum = 231, AR) | 2026-11-13 |
+| Train/test | Keep the official splits; never train on test images | Decided |
+| Hardware | Local: RTX 3050 Laptop 6 GB, 16 GB RAM, ~18 GB free disk. DCE GPU access requested through the professor, pending | In progress |
+| Image download | Remote partial reads of the Hugging Face zips (*HTTP range requests*), one request per image. See 3.5 | Since 2026-11-13 |
+| Local storage | Keep images + manifests (+ code in git). Raw CSVs and the index can be deleted once **all** manifests are generated and verified | Decided |
+| Preprocessing | Resize to 256 px height and crop 224×224 (random in training, centered in evaluation), which removes the 4:3 vs 16:9 shortcut. **Never flip horizontally** (it would invert the driving side and mirror text) | 2026-11-13 |
+| Epoch selection | Keep the weights of the epoch with the best validation accuracy | 2026-11-13 |
+| Top-3 metric | Report top-3 accuracy | Decided |
+| Development focus | Build and improve one main model, not an exhaustive architecture benchmark. The from-scratch baseline will not be optimized | Decided |
+| Web game — architecture | Predictions and heatmaps **pre-computed** by `scripts/export_game_predictions.py`; a **FastAPI** server only serves data; page in **plain HTML/CSS/JavaScript**; map with **Leaflet** + OpenStreetMap. Code in `webapp/` | 2026-11-14 |
+| Web game — rules | **10-round** games; a country is drawn uniformly, then one of its images; buttons with **country names**; after each guess: answer, model ranking, heatmap and **map of the actual location** | 2026-11-14 |
+| Web game — presentation | English page, light background, model **top-10** ranking. The player sees the **whole photo**, while the model only sees the central square (49–66% of the width): the human vs model comparison is not based on equal information | 2026-11-14 |
+| Web game — images | **Validation** images during development; **test** images only at the end (`GAME_SPLIT=test`), so that the test set is never looked at | 2026-11-14 |
+| Stage 5 — selection rule | Fixed **before** the results: highest **validation accuracy**; if the difference is < 1 percentage point (margin of error ±1.1 p.p.), pick the **lighter** model | 2026-11-14 |
+| Stage 5 — protocol | Training on **P1** (same as the baseline); frozen encoder, embeddings extracted once, no augmentation; each model's standard preprocessing with a centered square crop (EfficientNet 224 px, StreetCLIP 336 px); linear classifier regularization chosen on validation; zero-shot with country names as labels | 2026-11-14 |
+| **Main model** | **Frozen StreetCLIP + linear classifier** (C = 0.01), chosen by the fixed rule: 90.7% vs 45.8% for EfficientNet-B0 (results §2.2) | 2026-11-14 |
+| StreetCLIP heatmap | **Grad-CAM adapted to ViT**: 24×24 patch tokens entering the last block; high-norm tokens (norm > 3× median) set to zero; Gaussian smoothing of ~1 patch. `ViTGradCAM` in `src/geoguessr_classifier/gradcam.py` | 2026-11-14 |
+| StreetCLIP — accepted caveats | License **CC BY-NC 4.0** (non-commercial use: fine for the course and a free site). Pretraining data **not disclosed** (1.1 M street photos, 101 countries): possible overlap with Mapillary/OSV-5M, impossible to check; reported as a caveat | 2026-11-14 |
+| Fresh test set | A test on new (post-2023) Mapillary photos, to rule out pretraining overlap, is **postponed** | 2026-11-14 |
+| Fine-tuning | If fine-tuning is done, it will be on **StreetCLIP** (the best model) only, starting with its last blocks | 2026-11-14 |
+| Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
+| Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
+| Player clues | Study language, driving side and sun position, learned implicitly or given explicitly | Future extension |
+
+## 3. Data plan
+
+### 3.1 Country selection
+
+1. Read the official OSV-5M metadata.
+2. Keep countries with **at least 10,000 train and 500 test images**.
+3. Choose **16 countries** among the eligible ones, for geographic diversity and some visual similarity between classes.
+4. Fix the list in a configuration file and do not change it during the main comparison.
+
+**Final list (2026-11-13):**
+
+| Country | Region | Driving side | Role in the selection | Train | Test |
+|---|---|---|---|---:|---:|
+| US — United States | North America | right | Reference; hard pair with CA | 1,218,664 | 23,875 |
+| CA — Canada | North America | right | Hard pair with US | 84,299 | 9,580 |
+| MX — Mexico | Latin America | right | Spanish in the Americas | 53,468 | 4,759 |
+| BR — Brazil | South America | right | Portuguese in the Americas; language pair with PT | 140,599 | 10,425 |
+| AR — Argentina | South America | right | Neighbour of BR with another language | 41,581 | 4,260 |
+| GB — United Kingdom | Europe | left | Left-hand traffic in Europe | 137,648 | 1,491 |
+| FR — France | Europe | right | Western Europe, very good coverage | 242,074 | 2,047 |
+| ES — Spain | Europe | right | Hard pair with PT | 96,508 | 2,470 |
+| PT — Portugal | Europe | right | Hard pair with ES | 51,551 | 689 |
+| RU — Russia | Europe/Asia | right | Cyrillic script; varied landscapes | 222,351 | 14,984 |
+| TR — Turkey | Europe/Asia | right | Only Middle East country | 43,877 | 3,537 |
+| JP — Japan | Asia | left | Japanese script | 209,205 | 2,128 |
+| TH — Thailand | Southeast Asia | left | Thai script | 74,763 | 2,682 |
+| AU — Australia | Oceania | left | Hard pair with NZ | 162,138 | 11,052 |
+| NZ — New Zealand | Oceania | left | Hard pair with AU | 45,530 | 2,653 |
+| ZA — South Africa | Africa | left | Only African country | 53,443 | 2,969 |
+
+Criteria: all continents; visually hard pairs (US×CA, ES×PT, AU×NZ); different scripts (Latin, Cyrillic, Japanese, Thai); 6 left-hand-traffic countries for the driving-side study. All have ≥41k train images (room for P4 + validation) and low concentration (≤8% of the images in the busiest cell).
+
+Eligible countries left out because of data limits: OM, EC, VN, TN (close to the 10,000 minimum, no room for P4 + validation); PE, CL, MA, OM, EC (>14% of the images in a single cell). Poland was replaced by New Zealand to reduce the weight of Europe and create the AU×NZ pair. More countries are a possible V2.
+
+### 3.2 Nested training subsets
+
+Larger sets **contain** the smaller ones, with a fixed selection and seed.
+
+| Phase | Images/country | Total (16 countries) | Purpose |
+|---|---:|---:|---|
+| P0 | 200 | 3,200 | Pipeline smoke test |
+| P1 | 1,000 | 16,000 | First balancing comparison |
+| P2 | 2,000 | 32,000 | First main experiment |
+| P3 (optional) | 5,000 | 80,000 | Learning curve |
+| P4 (optional) | 10,000 | 160,000 | Planned maximum |
+
+Do **not** download 160k images upfront: generate manifests (ids and metadata) first, then download only what each phase needs.
+
+### 3.3 Validation and test
+
+- **Fixed test set:** 500 images per country from the official test split (**8,000 images**), drawn with a fixed seed.
+- **Validation:** 500 images per country (8,000 in total), drawn from the official train split with the natural distribution, to mimic the test set.
+- **Separation (2026-11-13):** after drawing the validation set, every train image closer than **1 km** to any validation image (of any country, because of borders) and every image of the **same Mapillary sequence** as a validation image is removed from training. These are the rules OSV-5M applied between train and test. Reason: without them, half of the validation images would have a train photo closer than 100 m (results §1.3). Measured cost and V2 simulation in results §1.2.
+- The 10,000 images/country cap refers to training images, on top of validation.
+- Never use the test set to choose hyperparameters, the balancing strategy or the countries.
+- Always evaluate on the **same images** so that results are comparable.
+- In the game, draw countries uniformly, then an image of that country; never give geographic metadata to the model.
+
+Tools: `scripts/build_manifests.py` (build) and `scripts/verify_manifests.py` (check).
+
+### 3.4 Diversity and redundancy
+
+- V1 uses simple random sampling inside each country, so areas with more photos (e.g. São Paulo) appear more often. Geographic re-weighting (e.g. weights proportional to the square root of the cell size) is a possible future experiment.
+- Manifests keep the image id, country, latitude/longitude, split, sampling seed and data origin.
+- Useful CSV columns: `quadtree_10_1000` (spatial cell), `sequence` and `creator_id` (groups that can cause leakage) and `drive_side` (for **analysis** only, never as a model input).
+- **Do not use the OSV-5M `drive_side` column** (wrong for GB; results §1.4). For driving-side analyses use our own table in `configs/countries.yaml`.
+
+### 3.5 Getting the images
+
+- On Hugging Face the images are stored in zips: **98 train shards** (~2.5 GB each, ~246 GB in total) and **5 test shards** (~9.4 GB). The full dataset (~259 GB) does not fit on the local disk. The zips are uncompressed and countries are mixed across shards.
+- **Method:** *HTTP range requests* (requests for only a byte range of a file), reading only the images listed in the manifests.
+- Flow: (1) index once the central directory (the table of contents at the end of each zip) of every shard, giving `id → (shard, offset, size)` (`scripts/build_shard_index.py`); (2) download only the ids of each phase, with parallel requests (`scripts/download_images.py`); (3) verify (`scripts/verify_images.py`). The CDN address of each zip is resolved once and reused.
+- Risks: server rate limits, per-request latency and the need for internet at each phase. Mitigation: retries with growing waits and resumable downloads.
+- Downloading whole zips (~246 GB of traffic for P2) was ruled out on 2026-11-13.
+- Estimated space: P0 ≈ 140 MB, P1 ≈ 700 MB, P2 ≈ 1.4 GB, P4 ≈ 7 GB, validation and test ≈ 350 MB each.
+- License: CC BY-SA 4.0 (Mapillary images).
+
+**Storage policy:**
+
+| Item | Keep? | Why |
+|---|---|---|
+| Downloaded images | Yes | Essential data |
+| Manifests (`data/manifests/`) | **Yes, required** | They record split, phase, coordinates, cell and seed; without them there is no reproducibility and a risk of mixing test into training |
+| Code and configuration | Yes (git) | Everything can be rebuilt from scratch |
+| Raw `train.csv` / `test.csv` (~3 GB) | No, once **all** manifests (P0–P4, validation, test) are generated and verified | Identical to the Hugging Face files (checked); can be downloaded again |
+| `id → shard` index | Optional | Rebuilt in minutes |
+
+## 4. Balancing experiment
+
+**Question:** does balancing the countries in training improve the classifier for a game where all 16 countries are equally likely?
+
+| Configuration | Train images | Distribution | Comparison condition |
+|---|---:|---|---|
+| A — Proportional | 16,000 | Roughly proportional to the original frequency of the 16 countries | Same classes and same budget of 16,000 images |
+| A + prior correction | 16,000 (same model as A) | Proportional, but `log(train_prior)` is subtracted from the logits at inference | No retraining; separates the effect of the prior from the effect of learning |
+| B — Balanced | 16,000 | 1,000 images per country | Same model, protocol and evaluation |
+
+*Train prior* = share of each country in the training set. A model trained with an uneven prior tends to favour frequent countries on ambiguous images, which hurts in a uniform game. Each configuration will be repeated with **3 seeds** to estimate random variation. All models trained so far use P1 (1,000 per country), i.e. configuration **B**.
+
+**Rule for configuration A (2026-11-13):** allocation proportional to each country's frequency in the original train split, with a floor of 200 per country. A country below the floor gets 200 and the rest is redistributed proportionally among the others; rounding uses the largest-remainder method so that the total is exactly 16,000. With the current countries the floor is not triggered:
+
+| US | FR | RU | JP | AU | BR | GB | ES | CA | TH | ZA | MX | PT | NZ | TR | AR |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6,776 | 1,346 | 1,236 | 1,163 | 901 | 782 | 765 | 537 | 469 | 416 | 297 | 297 | 287 | 253 | 244 | 231 |
+
+The images of A are the start of the same shuffled queue used for the P phases, so A and P share images.
+
+A learning curve on balanced sets of 2k, 5k and 10k images/country may follow. **Do not confuse** the gain from more data with the gain from balancing.
+
+**Hypothesis (not a result):** balanced training may improve per-country metrics when the game is also uniform across countries.
+
+## 5. Metrics
+
+- **Accuracy** on the balanced test set (main metric).
+- **Top-3 accuracy** (true country among the 3 most likely; useful for the game and for confusions between neighbours).
+- **Macro-F1** and **per-country accuracy** (so weak classes are not hidden).
+- **Confusion matrix** (geographic confusions).
+- Practical cost: preprocessing, embedding extraction and training time; size of downloaded data.
+
+Validation and test results are kept separate in `RESULTS.md`; the test set is used only for the final evaluation.
+
+## 6. Model and interface
+
+The main goal is to **build and improve a country recognition model**, not an extensive architecture comparison.
+
+- **V0 — educational baseline:** small CNN implemented and trained from scratch to validate the whole pipeline (done; will not be optimized).
+- **Main model selection:** a few pretrained candidates (EfficientNet-B0 and StreetCLIP), compared on the same validation set; one is chosen (done: StreetCLIP).
+- **Improving the chosen model:** larger data subsets, fine-tuning, balancing and per-country error analysis.
+- **GPU:** CentraleSupélec DCE resources, if access is granted.
+
+*Frozen encoder* means using fixed pretrained weights and training only the classifier; *fine-tuning* means updating some or all encoder weights.
+
+### 6.1 Visual interpretability
+
+Show a **heatmap of the regions that influenced the prediction** and check whether they match useful geographic clues (signs, road markings, vegetation, etc.).
+
+- Grad-CAM for CNNs; Grad-CAM adapted to ViT for StreetCLIP (done).
+- Look at correct and wrong examples, including confusions between similar countries.
+- **Interpretation caveat:** heatmaps approximate attribution; a highlighted region does not prove causality or that the model understands the clue.
+
+### 6.2 Future extension — typical player clues
+
+Three groups of clues: **language/script on signs**, **driving side** and **sun position**. Two questions:
+
+1. **Implicit learning:** does the model already use these clues? Check with error analysis, attributions and controlled tests (e.g. masking signs or flipping images).
+2. **Explicit clues:** feed attributes detected by auxiliary modules, when the image really allows it, and measure the validation gain with a comparable ablation.
+
+A single photo may not reveal the language, driving side or hemisphere reliably. Sun position may require camera orientation, time and context; never use true coordinates or other metadata that leak the answer.
+
+**Status:** optional, only after a working main model. A negative result is also informative: explicit clues may not help an encoder that already learned them.
+
+## 7. Execution order
+
+Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, for full fine-tuning and large sets. Results of each stage are in `RESULTS.md`.
+
+- [x] **Stage 0 — Structure:** git repository, Python environment, folders, `requirements.txt`, `.gitignore`. *Done when:* working environment and first commit. **Done 2026-11-13.** The `.venv` reuses the globally installed libraries (`--system-site-packages`) to save disk space; a CUDA `torchvision` is installed inside it because the global one was CPU-only. Check: `scripts/check_environment.py`.
+- [x] **Stage 1 — Countries:** `scripts/count_eligible_countries.py` reproduces the eligible countries; the 16 are fixed in `configs/countries.yaml`. **Done 2026-11-13.**
+- [x] **Stage 2 — Manifests:** simple random sampling with a fixed seed, validation separated by the 1 km zone and sequences, nested P0–P4, fixed test set and `train_exp_a`. *Done when:* the check script finds no duplicates or leakage, and nesting and counts are correct. **Done 2026-11-13.**
+- [x] **Stage 3 — Index and download:** `scripts/build_shard_index.py`, `scripts/download_images.py` and `scripts/verify_images.py`; P0 + validation + test, then P1. *Done when:* every image opens without error. **Done 2026-11-13** (P1 on 2026-11-14).
+- [x] **Stage 4 — Baseline V0:** CNN from scratch (`scripts/train.py`, `configs/baseline_cnn.yaml`); P0 (smoke test), then P1. **Done 2026-11-14.** 2 data loading workers per loader because of Windows memory limits (results §3).
+- [x] **Stage 5 — Main model:** frozen-encoder embeddings (EfficientNet-B0, StreetCLIP) + linear probe; StreetCLIP zero-shot as a reference. **Done 2026-11-14:** StreetCLIP + linear classifier chosen (`scripts/extract_embeddings.py`, `scripts/train_linear_probe.py`, `scripts/zero_shot_streetclip.py`).
+- [x] **Web game:** `webapp/`, built before stage 5 and extended with each new model (only a new export is needed). **Done 2026-11-14**, with the baseline and StreetCLIP (default).
+- [x] **Heatmaps** for the selected model: Grad-CAM for CNNs and Grad-CAM adapted to ViT for StreetCLIP. **Done 2026-11-14.**
+- [ ] **Stage 6 — Balancing:** A, A + prior correction and B, with 3 seeds.
+- [ ] Review results before deciding on more data (P3/P4) and StreetCLIP fine-tuning.
+- [ ] (Future) Player clues with ablation tests and, if relevant, explicit modules.
+- [ ] Final evaluation on the test set; switch the game to test images.
+
+## 8. Open questions
+
+1. ~~Which 16 countries?~~ Resolved 2026-11-13 (see 3.1).
+2. ~~Which spatial diversity rule for sampling?~~ Simple random sampling in V1 (2026-11-13).
+3. ~~Validation size and spatial separation?~~ 500/country, 1 km zone + sequences (2026-11-13).
+4. ~~Minimum per country in the proportional experiment A?~~ Floor of 200 (2026-11-13).
+5. After the first experiments, is it worth increasing the number of images per country?
+6. ~~Which heatmap technique fits the chosen model?~~ Grad-CAM adapted to ViT, with high-norm tokens removed and smoothing (2026-11-14).
+7. How to measure whether language, driving-side and sun clues are learned implicitly before adding them explicitly?
+
+## 9. References
+
+- [OSV-5M — project page](https://osv5m.github.io/)
+- [OSV-5M — dataset on Hugging Face](https://huggingface.co/datasets/osv5m/osv5m)
+- [StreetCLIP — model on Hugging Face](https://huggingface.co/geolocal/StreetCLIP)
+- Local metadata: `data/raw/train.csv` and `data/raw/test.csv` (large files, not in git).
+- Earlier preliminary analysis (files not in git): `osv5m_distribuicao_por_pais.csv`, `osv5m_paises_com_1000_treino_100_teste.csv` and a chart of the 25 largest countries.
+
+Check the license and attribution requirements of the dataset and images before publishing the application.
+
+## 10. Decision history
+
+| Date | Change |
+|---|---|
+| 2026-11-13 | V1 plan: country classification, 16 classes, OSV-5M, from 200 to 10,000 images per country. |
+| 2026-11-13 | Model plan: own CNN first, short selection of pretrained candidates, then focus on the chosen model; DCE access requested. Heatmaps and player clues added as extensions. |
+| 2026-11-13 | Top-3 accuracy added. OSV-5M download format checked; remote partial reads of the zips chosen (section 3.5). Local hardware recorded. |
+| 2026-11-13 | Countries found to be mixed across shards. Download method and storage policy defined. "A + prior correction" arm with 3 seeds added. Section 7 rewritten as stages 0–6. |
+| 2026-11-13 | Stage 0 done: git repository, folders, `.venv`, `configs/data.yaml`, environment check (GPU ok). CSVs moved to `data/raw/`. |
+| 2026-11-13 | Stage 1 done: 38 eligible countries reproduced; 16 fixed in `configs/countries.yaml` (PL replaced by NZ). Error found in the OSV-5M `drive_side` column for GB. |
+| 2026-11-13 | Stage 2 done: simple random sampling inside each country; validation of 500/country with 1 km zone and sequence exclusion; floor of 200 in experiment A. Manifests generated, verified and reproducible. |
+| 2026-11-13 | Stage 3 done: `id → shard` index and range-request download of P0 + validation + test (19,200 images, 854 MB, 0 failures). |
+| 2026-11-13 | Whole-zip download mode removed (never used). |
+| 2026-11-14 | OSV-5M kept without a quality filter. Baseline preprocessing defined (224×224, square crop, no flip, best epoch on validation). Stage 4 done (baseline 47.8% on validation). |
+| 2026-11-14 | Documentation split into plans/decisions (this file) and results/comments (`RESULTS.md`). |
+| 2026-11-14 | Grad-CAM on the baseline. Web game built before stage 5: FastAPI + plain JavaScript + Leaflet, pre-computed predictions, 10 rounds, country names, map of the actual location, validation images. |
+| 2026-11-14 | Stage 5 done: EfficientNet-B0 + linear 45.8%, StreetCLIP zero-shot 84.3%, StreetCLIP + linear 90.7% (validation). Main model: StreetCLIP + linear. Rule and protocol fixed before the results. |
+| 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
+| 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
+
+---
+
+**Maintenance rule:** after each decision, update **Decisions**, **Open questions** and **Decision history** here. After each measurement or experiment, add the dated result to `RESULTS.md` (panel + stage section). Hypotheses stay explicitly marked as hypotheses.

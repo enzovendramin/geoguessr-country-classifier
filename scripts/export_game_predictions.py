@@ -33,11 +33,11 @@ import yaml
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.data import ManifestDataset, build_transforms
-from geoguessr_ai.encoders import StreetCLIPWithProbe, load_streetclip, preprocessing
-from geoguessr_ai.gradcam import GradCAM, ViTGradCAM
-from geoguessr_ai.models import build_model
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.data import ManifestDataset, build_transforms
+from geoguessr_classifier.encoders import StreetCLIPWithProbe, load_streetclip, preprocessing
+from geoguessr_classifier.gradcam import GradCAM, ViTGradCAM
+from geoguessr_classifier.models import build_model
 
 
 def load_explainer(cfg: dict, run_dir, n_classes: int, device) -> dict:

@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 from tqdm import tqdm
 
-from geoguessr_ai.config import load_config, project_path
-from geoguessr_ai.osv5m import list_shards, read_shard_index
+from geoguessr_classifier.config import load_config, project_path
+from geoguessr_classifier.osv5m import list_shards, read_shard_index
 
 MANIFESTS = {"train": ["train_master.csv", "val.csv"], "test": ["test.csv"]}
 

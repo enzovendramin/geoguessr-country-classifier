@@ -8,7 +8,7 @@ const state = {
   rounds: [],          // image ids of the game
   index: 0,            // current round (0-based)
   playerScore: 0,
-  aiScore: 0,
+  modelScore: 0,
   history: [],         // one entry per finished round
   answered: false,
 };
@@ -78,7 +78,7 @@ async function init() {
 async function startGame() {
   state.model = $("model-select").value;
   const game = await api("/api/new-game");
-  Object.assign(state, { rounds: game.rounds, index: 0, playerScore: 0, aiScore: 0, history: [] });
+  Object.assign(state, { rounds: game.rounds, index: 0, playerScore: 0, modelScore: 0, history: [] });
   show("game-screen");
   showRound();
 }
@@ -109,10 +109,10 @@ async function guess(code) {
   });
 
   const playerCorrect = code === answer.country;
-  const aiCorrect = answer.model_guess === answer.country;
+  const modelCorrect = answer.model_guess === answer.country;
   state.playerScore += playerCorrect ? 1 : 0;
-  state.aiScore += aiCorrect ? 1 : 0;
-  state.history.push({ country: answer.country, player: code, ai: answer.model_guess });
+  state.modelScore += modelCorrect ? 1 : 0;
+  state.history.push({ country: answer.country, player: code, model: answer.model_guess });
 
   for (const button of document.querySelectorAll(".country")) {
     button.disabled = true;
@@ -120,7 +120,7 @@ async function guess(code) {
     else if (button.dataset.code === code) button.classList.add("wrong");
   }
 
-  renderVerdict(answer, code, playerCorrect, aiCorrect);
+  renderVerdict(answer, code, playerCorrect, modelCorrect);
   renderBars(answer.model_ranking, answer.country);
   $("heatmap").src = `/api/heatmaps/${state.model}/${imageId}.png`;
   $("place").textContent = [answer.place, countryName(answer.country)].filter(Boolean).join(", ");
@@ -139,15 +139,15 @@ function nextRound() {
 }
 
 function showEnd() {
-  const { playerScore, aiScore } = state;
-  const outcome = playerScore > aiScore ? "You win!" : playerScore < aiScore ? "The AI wins!" : "Draw!";
-  $("final-score").textContent = `You ${playerScore} × ${aiScore} AI — ${outcome}`;
+  const { playerScore, modelScore } = state;
+  const outcome = playerScore > modelScore ? "You win!" : playerScore < modelScore ? "The model wins!" : "Draw!";
+  $("final-score").textContent = `You ${playerScore} × ${modelScore} Model — ${outcome}`;
   const body = $("summary").querySelector("tbody");
   body.replaceChildren();
   state.history.forEach((round, i) => {
     const row = element("tr");
     row.append(element("td", null, String(i + 1)), element("td", null, countryName(round.country)));
-    for (const guessCode of [round.player, round.ai]) {
+    for (const guessCode of [round.player, round.model]) {
       const ok = guessCode === round.country;
       row.append(element("td", ok ? "ok" : "ko", `${ok ? "✔" : "✘"} ${countryName(guessCode)}`));
     }
@@ -160,23 +160,23 @@ function showEnd() {
 
 function updateScore() {
   $("player-score").textContent = state.playerScore;
-  $("ai-score").textContent = state.aiScore;
+  $("model-score").textContent = state.modelScore;
 }
 
-function renderVerdict(answer, code, playerCorrect, aiCorrect) {
+function renderVerdict(answer, code, playerCorrect, modelCorrect) {
   const verdict = $("verdict");
   verdict.replaceChildren();
   verdict.append("Correct answer: ", element("strong", null, countryName(answer.country)));
   const line = element("span", "guesses");
   line.append(
     element("span", playerCorrect ? "ok" : "ko", `You: ${playerCorrect ? "✔" : "✘"} ${countryName(code)}`),
-    element("span", aiCorrect ? "ok" : "ko", `AI: ${aiCorrect ? "✔" : "✘"} ${countryName(answer.model_guess)}`),
+    element("span", modelCorrect ? "ok" : "ko", `Model: ${modelCorrect ? "✔" : "✘"} ${countryName(answer.model_guess)}`),
   );
   verdict.append(line);
 }
 
 function renderBars(ranking, trueCountry) {
-  const container = $("ai-bars");
+  const container = $("model-bars");
   container.replaceChildren();
   for (const { code, probability } of ranking) {
     const row = element("div", "bar-row" + (code === trueCountry ? " is-true" : ""));

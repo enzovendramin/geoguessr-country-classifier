@@ -25,8 +25,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from geoguessr_ai.config import load_country_codes, project_path
-from geoguessr_ai.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix
+from geoguessr_classifier.config import load_country_codes, project_path
+from geoguessr_classifier.metrics import compute_metrics, per_country_accuracy, plot_confusion_matrix
 
 C_GRID = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0]
 

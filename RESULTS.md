@@ -1,0 +1,196 @@
+# GeoGuessr Country Classifier — Results and comments
+
+> **Last update:** 2026-11-14  
+> This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
+> **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
+
+## Results panel
+
+All evaluated models. Chance level with 16 countries: 6.25%.
+
+| Date | Run | Model | Training data | Evaluated on | Accuracy | Top-3 | Macro-F1 | Folder |
+|---|---|---|---|---|---:|---:|---:|---|
+| 2026-11-14 | Smoke test | CNN from scratch (1.18 M) | P0 (3,200), 2 epochs | validation | 13.7% | 31.5% | 0.115 | (disposable) |
+| 2026-11-14 | Baseline V0 | CNN from scratch (1.18 M) | P1 (16,000), 30 epochs | validation | **47.8%** | **72.4%** | **0.474** | `outputs/runs/2026-11-14_baseline_cnn_p1/` |
+| 2026-11-14 | Stage 5 | Frozen EfficientNet-B0 + linear (C = 0.003) | P1 (16,000) | validation | 45.8% | 71.4% | 0.456 | `outputs/runs/2026-11-14_probe_efficientnet_b0_p1/` |
+| 2026-11-14 | Stage 5 | StreetCLIP zero-shot | none | validation | 84.3% | 97.2% | 0.842 | `outputs/runs/2026-11-14_zero_shot_streetclip/` |
+| 2026-11-14 | Stage 5 ★ | **Frozen StreetCLIP + linear (C = 0.01)**, main model | P1 (16,000) | validation | **90.7%** | **98.6%** | **0.907** | `outputs/runs/2026-11-14_probe_streetclip_p1/` |
+
+---
+
+## 1. Data
+
+### 1.1 Country eligibility (2026-11-13)
+
+- `scripts/count_eligible_countries.py` reproduced the earlier analysis: **38 eligible countries** (≥10,000 train and ≥500 test) out of the 225 present in the train split.
+- Full counts in `outputs/eligible_countries.csv` and `outputs/country_counts.csv`, with two geographic coverage measures: number of spatial cells (`train_cells`) and share of photos in the busiest cell (`top_cell_share`).
+- Highly concentrated countries: PE (26% of the photos in one cell), OM, CL, EC, MA (>14%).
+
+### 1.2 Manifests and train/validation separation (2026-11-13)
+
+- Manifests checked by `scripts/verify_manifests.py`: all checks passed (counts, nesting, no image shared between sets, no train photo closer than 1 km to validation, no shared sequence).
+- **Reproducible:** a second generation produced identical files (same hash).
+- The OSV-5M rule also holds in our data: no train or validation photo is closer than 1 km to a test photo.
+- **Cost of the separation** (photos removed from the available training pool): AR 34%, TR 28%, ZA 27%, NZ 25%, PT 22% … down to US 1%. All 16 countries keep ≥27k available photos (P4 needs 10k).
+- **Simulation for a future V2 with the 38 eligible countries:** the loss is almost fixed per country (~7k to 14k photos), whatever its size, and adding countries barely changes the loss of the others (GB lost only 26 more photos because of the Ireland validation images). With sequences + 1 km, 31 of the 38 keep ≥10k photos; MA, BO and PE would not reach P4; TN, VN, EC and OM would not reach it even with sequence exclusion only.
+
+### 1.3 Leakage without separation (2026-11-13)
+
+Measured by drawing the validation set straight from the train split, with no removal:
+
+| Distance to the closest train photo | Share of validation photos |
+|---|---:|
+| < 50 m | 24% |
+| < 100 m | 51% |
+| < 500 m | 95% |
+
+And **89%** of the validation photos would have other photos **of the same sequence** in training. Conclusion: the OSV-5M train split contains several photos per sequence (the OSV-5M guarantee only holds between train and test). This justified the separation rule.
+
+### 1.4 Issues found in OSV-5M
+
+- **`drive_side` wrong for the United Kingdom** (2026-11-13): all 137,648 GB photos are labelled right-hand traffic (`0`), in every region (England, Scotland, Wales, Northern Ireland). IE, JP, AU, IN etc. are correct.
+- The `thumb_original_url` links in the CSVs are temporary CDN links, probably expired.
+
+### 1.5 Download and images (2026-11-13/14)
+
+- **Index:** all 176,000 manifest images were found in the zips (5 MB index, 58 s). The number of images in the zips matches the CSVs exactly (4,894,684 train; 210,122 test). Training images of any phase are spread over the 98 zips (countries mixed across shards, confirmed for train too).
+- **Range-request download:** P0 + validation + test = 19,200 images, 854 MB, ~7.5 min, 0 failures; then the full P1 (16,000). Traffic is practically equal to the image size (877 KB transferred for 874 KB of images in a 20-image test). Speed limited by the connection (~1.4 MB/s).
+- **Resolutions:** all 512 px high; main widths 682 (4:3) and 910 (16:9). The 4:3 format is more common in the test set (51%) than in P0 (44%), hence the square crop.
+- **Visual quality** (sample of 40 validation photos, counted by eye): ~55–60% reasonably clean; ~25% with the car hood/dashboard or windshield reflections; ~15% with strong defects (sun glare, colour casts, motion blur, **dashcam text overlays** with date/time and sometimes coordinates). Source: Mapillary dashcams and phones behind the windshield. Text overlays are a possible shortcut (dashcam style per country), to check in the heatmaps.
+
+---
+
+## 2. Experiments
+
+### 2.1 Stage 4 — Baseline V0: CNN trained from scratch (2026-11-14)
+
+**Setup** (`configs/baseline_cnn.yaml`): CNN with 4 convolutional blocks (32→64→128→256 filters), global average pooling and a linear layer; 1.18 M parameters. Images resized to 256 px height and cropped to 224×224 (random in training, centered in evaluation); light colour jitter; **no flip**. AdamW, learning rate 0.001 with cosine decay to zero, 30 epochs, batch size 64, mixed precision. Weights of the epoch with the best validation accuracy.
+
+**Smoke test (P0, 2 epochs):** the full pipeline ran and produced all files; validation accuracy 13.7%.
+
+**P1 result** (16,000 training images, 1,000/country; 33.4 min, ~66 s/epoch, GPU at 99%):
+
+| Metric (validation, best epoch = 27) | Value |
+|---|---:|
+| Accuracy | **47.8%** |
+| Top-3 accuracy | **72.4%** |
+| Macro-F1 | **0.474** |
+| Chance | 6.25% |
+
+The result is above the guess made before training (20–35%).
+
+**Learning curves** (`learning_curves.png`):
+- Train and validation move together the whole time (at the end, train 47.5% and validation 47.7%): **no overfitting**.
+- Validation is sometimes above train because the train metric is measured with augmentation and dropout on, and averaged over the whole epoch.
+- The final plateau comes from the learning rate reaching zero, not from a model limit. **Hypothesis:** the model *underfits* (small and/or under-trained); more epochs, a larger network or more data (P2) should help.
+
+**Per-country accuracy** (`per_country_val.csv`):
+
+| Country | Acc. | Country | Acc. | Country | Acc. | Country | Acc. |
+|---|---:|---|---:|---|---:|---|---:|
+| ZA | 66% | NZ | 61% | AR | 49% | US | 40% |
+| AU | 66% | GB | 49% | CA | 46% | FR | 39% |
+| TH | 63% | RU | 49% | TR | 45% | ES | 34% |
+| JP | 62% | | | BR | 42% | MX | 33% |
+| | | | | | | PT | **24%** |
+
+**Confusion matrix** (`confusion_matrix_val.png`): errors follow geography.
+- North America: US → CA 15%, CA → US 16%.
+- Latin America: MX, BR and AR are confused with each other (6–11%).
+- Iberia and the Mediterranean: PT → ES 14%, FR 10%, TR 10%; ES → PT 11%, TR 11%, FR 10%.
+- Cold landscapes: RU → CA 9%.
+- Left-hand traffic: NZ → GB 9%, GB → NZ 8%, JP → GB 7%.
+- Surprise: AU and NZ are confused only 6% each way; NZ is more often confused with GB.
+
+**Comments and hypotheses:**
+- **The 5 best countries are all left-hand-traffic countries outside Europe** (ZA, AU, TH, JP, NZ), and confusions among left-hand-traffic countries suggest that the driving side works as a clue (it narrows 16 options down to 6). Alternative or complementary explanation: distinctive landscapes (arid AU/ZA, tropical TH vegetation, yellow/orange JP markings). **Not proven**; the flip test planned in the extensions would tell.
+- **Portugal is the worst (24%)** because of its similarity with ES, FR and TR, not because of missing data (P1 is balanced: 1,000 images per country).
+- The baseline does its job: the pipeline is reliable, the errors make sense and there is a reference number (**47.8%**) for the pretrained models.
+
+**Baseline Grad-CAM (2026-11-14)** (`scripts/gradcam_examples.py`; `gradcam_mean.png` and `gradcam_examples.png` in the run folder). Map of the predicted country from the last convolutional block (14×14), on validation:
+- **Mean map over the 8,000 images:** importance concentrates on the **lower-central band** (road, markings and shoulder), peaking slightly left of center. By image third: sky/top **20%**, middle **37%**, bottom **43%**. The sky is barely used.
+- **Examples (2 per country):** most maps fall on **road markings** (center and side lines), the **tree line/vegetation on the horizon** and **poles**.
+- **Possible shortcut:** the two most confident predictions of the sample (RU → RU at 98% and 91%) focus on a **horizontal band at the bottom** that looks like the car dashboard/hood. **Hypothesis:** the model links the visible dashcam/car type to Russia. Small sample (32 images): to be confirmed, e.g. by measuring the importance of the bottom band per country.
+- No dashcam text overlay appeared in the sample; that shortcut hypothesis remains open.
+- The peak left of center matches the position of the road center line in right-hand-traffic countries (most of the 16). **Hypothesis** to examine with the flip test.
+- Limit: at 14×14 resolution the map shows regions, not fine objects (it cannot show that the model "reads" signs).
+
+### 2.2 Stage 5 — Pretrained models (2026-11-14)
+
+**Protocol** (fixed before the results): frozen encoder, embeddings extracted once (`scripts/extract_embeddings.py`), linear classifier (`scripts/train_linear_probe.py`: standardization + multinomial logistic regression, regularization C chosen on validation) trained on P1 (16,000) and evaluated on validation (8,000). Selection rule: highest accuracy; difference < 1 p.p. → the lighter model.
+
+**EfficientNet-B0 (ImageNet) + linear classifier:** 1,280-dimensional embeddings; extraction of the 24,000 images in ~1 min.
+
+| C | Train acc. | Validation acc. |
+|---:|---:|---:|
+| 0.001 | 57.3% | 44.6% |
+| **0.003** | 64.7% | **45.8%** |
+| 0.01 | 71.3% | 44.7% |
+| 0.03 | 75.8% | 42.4% |
+| 0.1 | 79.3% | 40.4% |
+| 1 | 83.8% | 37.7% |
+
+Best (C = 0.003): accuracy **45.8%**, top-3 **71.4%**, macro-F1 **0.456**, i.e. **below the baseline trained from scratch (47.8%)**. With less regularization the classifier memorizes the training set (up to 84%) and gets worse on validation. **Interpretation (hypothesis):** ImageNet embeddings describe objects (animals, vehicles, tools), not country clues (vegetation, markings, road style); a small CNN trained for the task extracts more useful clues than a frozen generic encoder. Per country, same order as the baseline: TH/JP/AU/ZA/NZ on top (55–59%), PT/FR/ES at the bottom (32–34%).
+
+**StreetCLIP + linear classifier:** 768-dimensional embeddings (CLIP shared image/text space); extraction at ~28 images/s (24,000 images in ~14 min; 1.7 GB of GPU memory).
+
+| C | Train acc. | Validation acc. |
+|---:|---:|---:|
+| 0.001 | 91.9% | 90.1% |
+| 0.003 | 93.2% | 90.6% |
+| **0.01** | 95.4% | **90.7%** |
+| 0.03 | 97.1% | 90.4% |
+| 0.1 | 98.6% | 89.6% |
+| 1 | 99.8% | 88.2% |
+
+Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.9 points over the baseline**. The result is stable over the whole range of C (88–91%).
+
+**StreetCLIP zero-shot** (`scripts/zero_shot_streetclip.py`; no training on our data, labels = country names): accuracy **84.3%**, top-3 **97.2%**, macro-F1 **0.842**. The linear classifier trained on P1 adds +6.4 points (error rate 15.7% → 9.3%, ~40% fewer errors), mainly on the countries where zero-shot is weak: PT 56% → 79%, AR 69% → 89%, ES 67% → 75%.
+
+**Per-country accuracy (StreetCLIP + linear):**
+
+| Country | Acc. | Country | Acc. | Country | Acc. | Country | Acc. |
+|---|---:|---|---:|---|---:|---|---:|
+| TH | 97% | JP | 96% | CA | 91% | AR | 89% |
+| AU | 97% | NZ | 96% | US | 90% | BR | 88% |
+| ZA | 96% | RU | 95% | MX | 90% | FR | 88% |
+| GB | 96% | | | TR | 89% | PT | 79% |
+| | | | | | | ES | **75%** |
+
+**Remaining confusions** (`confusion_matrix_val.png`): almost only between neighbours: **ES ↔ PT** (12% and 11%), **US ↔ CA** (5% and 6%), **FR ↔ ES** (6% each way). The rest of the matrix is nearly diagonal.
+
+**Main model choice (fixed rule):** StreetCLIP + linear (90.7%) vs EfficientNet-B0 + linear (45.8%): a 44.9-point difference, far above the 1-point threshold. **Chosen: StreetCLIP + linear classifier.**
+
+**Caveats and comments:**
+- **Possible pretraining overlap:** StreetCLIP's pretraining data is not disclosed. If it includes Mapillary photos, some of our validation (and test) images may have been seen during pretraining, which would inflate the numbers. This cannot be checked. A zero-shot accuracy of 84% is consistent both with a genuinely strong model and with some overlap.
+- C and the model were selected on validation, so the validation number is likely slightly optimistic. The test set will give the final value.
+- The huge gain of StreetCLIP over EfficientNet shows that **pretraining specific to geolocation** is what matters, not pretraining as such.
+- There is still room for improvement on the hard pairs chosen on purpose (ES × PT, US × CA).
+- **Capture date check (2026-11-14):** looking for signs of memorization, accuracy was compared by capture year. OSV-5M ends on 2022-12-31, so there are no photos taken after StreetCLIP was released. Before 2022: 90.7% (±0.7, n = 7,521); 2022: 90.2% (±2.7, n = 479). No difference, but **inconclusive** (the pretraining cut-off date is unknown). A definitive test would need new (post-2023) Mapillary photos.
+
+**StreetCLIP heatmaps (2026-11-14)** (Grad-CAM adapted to ViT):
+- The first version was almost empty, with isolated dots in the sky. Measured: about **3 tokens per image with a norm 10–20× the median**, in all late layers, a known behaviour of large ViTs (*Vision Transformers Need Registers*, Darcet et al., 2023). They dominated the normalization.
+- Fixes: set tokens with norm > 3× the median to zero and smooth the map (Gaussian of ~1 patch). The result shows readable regions.
+- The PyTorch version of the model reproduces the scikit-learn classifier (same country on 16/16 images; maximum probability difference 0.3 p.p., due to 16-bit precision). Computing gradients from the last block only reduced GPU memory from 10.2 GB to 1.6 GB.
+- **Qualitative impression (hypothesis, few images):** StreetCLIP highlights the **roadside** (vegetation, buildings, poles, walls, horizon) more, while the baseline mostly highlighted the asphalt, markings and hood. To be confirmed quantitatively, e.g. with the mean map per image third used for the baseline.
+
+### 2.3 Stage 6 — Balancing experiment
+
+*Pending.*
+
+---
+
+## 3. Technical notes
+
+- **Memory on Windows (2026-11-14):** each DataLoader worker process loads its own copy of PyTorch (~2 GB committed; the main process commits ~5.8 GB). With 8 training + 8 validation workers the Windows commit limit was exceeded (`RuntimeError: bad allocation`). Fix: 2 workers per loader. The Windows page file is system-managed and grows during training (from 8.7 to 9.5 GB).
+- **JPEG decoding at half resolution** (Pillow *draft mode*): 855 vs 433 images/s per process, with no effect on the result, since images are resized to 256 px height anyway.
+- With these changes, training became GPU-bound (99% usage) instead of limited by image loading.
+- **Duplicate StreetCLIP download avoided (2026-11-14):** the repository only has `pytorch_model.bin`; when loading, `transformers` 4.57 looked for a *safetensors* version in an automatic (unofficial) pull request on the Hub and started downloading another 1.7 GB. Fix: `from_pretrained(..., use_safetensors=False)`, which loads the official file safely (`weights_only`). The TensorFlow import (installed globally, unused) is also disabled (`USE_TF=0`).
+
+## 4. Points for the final analysis
+
+- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut.
+- Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions).
+- Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
+- Follow Portugal and the ES/PT/FR/TR group in the next models.
+- The baseline underfits: note that it was not optimized on purpose, being only the educational baseline.

@@ -1,23 +1,23 @@
-# GeoGuessr AI
+# GeoGuessr Country Classifier
 
-Classificação do país de uma imagem de rua (dataset OSV-5M) e jogo para comparar palpites humanos e da IA.
+Country classification from street-level images (OSV-5M dataset) and a game to compare human and model guesses.
 
-- Planos e decisões: [GeoGuessr_AI_PROJECT.md](GeoGuessr_AI_PROJECT.md)
-- Resultados e comentários: [GeoGuessr_AI_RESULTS.md](GeoGuessr_AI_RESULTS.md)
+- Plans and decisions: [PROJECT.md](PROJECT.md)
+- Results and comments: [RESULTS.md](RESULTS.md)
 
-## Estrutura
+## Structure
 
 ```
-configs/     decisões fixas (regras de dados, lista de países)
-data/        metadados, manifestos, índice e imagens (fora do git)
-scripts/     programas executados em cada etapa
-src/         código reutilizável (pacote geoguessr_ai)
-notebooks/   explorações e gráficos
-outputs/     resultados e modelos treinados (fora do git)
-webapp/      jogo web (FastAPI + HTML/CSS/JavaScript), ver webapp/README.md
+configs/     fixed settings (data rules, country list)
+data/        metadata, manifests, index and images (not in git)
+scripts/     one script per pipeline step
+src/         reusable code (geoguessr_classifier package)
+notebooks/   explorations and plots
+outputs/     results and trained models (not in git)
+webapp/      web game (FastAPI + HTML/CSS/JavaScript), see webapp/README.md
 ```
 
-## Instalação
+## Setup
 
 ```bash
 python -m venv .venv --system-site-packages
@@ -27,4 +27,4 @@ pip install -e .
 python scripts/check_environment.py
 ```
 
-Os metadados `train.csv` e `test.csv` do [OSV-5M](https://huggingface.co/datasets/osv5m/osv5m) vão em `data/raw/`.
+The OSV-5M metadata files `train.csv` and `test.csv` ([Hugging Face](https://huggingface.co/datasets/osv5m/osv5m)) go in `data/raw/`.

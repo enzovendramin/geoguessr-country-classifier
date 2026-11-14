@@ -26,11 +26,11 @@ from matplotlib import colormaps
 from PIL import Image
 from pydantic import BaseModel
 
-from geoguessr_ai.config import load_config, project_path
+from geoguessr_classifier.config import load_config, project_path
 
 SPLIT = os.environ.get("GAME_SPLIT", "val")
 ROUNDS = 10
-TOP_K = 10                  # number of countries of the AI ranking shown after each guess
+TOP_K = 10                  # number of countries of the model ranking shown after each guess
 HEATMAP_SIZE = 336          # pixels of the heatmap image sent to the browser
 HEATMAP_OPACITY = 0.6       # maximum opacity of the colours, reached where importance is highest
 GAME_DIR = project_path("outputs/game")
@@ -63,7 +63,7 @@ def load_game_data():
 
 
 COUNTRIES, IMAGES, IDS_BY_COUNTRY, MODELS = load_game_data()
-app = FastAPI(title="GeoGuessr AI", description=f"Game API (images: {SPLIT} split)")
+app = FastAPI(title="GeoGuessr Country Classifier", description=f"Game API (images: {SPLIT} split)")
 
 
 class AnswerRequest(BaseModel):

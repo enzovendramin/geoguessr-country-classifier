@@ -10,7 +10,7 @@ Usage:  python scripts/count_eligible_countries.py
 
 import pandas as pd
 
-from geoguessr_ai.config import load_config, project_path
+from geoguessr_classifier.config import load_config, project_path
 
 COLUMNS = ["country", "quadtree_10_1000", "drive_side"]
 

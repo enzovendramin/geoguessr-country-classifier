@@ -22,8 +22,8 @@ import pandas as pd
 from PIL import Image
 from tqdm import tqdm
 
-from geoguessr_ai.config import load_config, project_path
-from geoguessr_ai.osv5m import ShardReader
+from geoguessr_classifier.config import load_config, project_path
+from geoguessr_classifier.osv5m import ShardReader
 
 
 def check_image(data: bytes) -> None:

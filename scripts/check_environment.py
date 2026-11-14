@@ -32,7 +32,7 @@ def main() -> int:
     else:
         print("GPU: not available (training will run on CPU)")
 
-    from geoguessr_ai.config import load_config, project_path
+    from geoguessr_classifier.config import load_config, project_path
     cfg = load_config("data")
     raw_dir = project_path(cfg["paths"]["raw_dir"])
     for csv_name in ["train.csv", "test.csv"]:

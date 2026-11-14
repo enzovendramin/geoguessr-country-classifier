@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 from PIL import Image
 
-from geoguessr_ai.config import load_config, project_path
+from geoguessr_classifier.config import load_config, project_path
 
 
 def inspect(path, expected_size: int) -> tuple[str, tuple | None]:

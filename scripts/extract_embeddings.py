@@ -15,9 +15,9 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.data import ManifestDataset
-from geoguessr_ai.encoders import build_encoder
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.data import ManifestDataset
+from geoguessr_classifier.encoders import build_encoder
 
 
 def main() -> None:

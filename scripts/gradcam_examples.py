@@ -22,10 +22,10 @@ import torch.nn.functional as F
 import yaml
 from torch.utils.data import DataLoader, Subset
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.data import IMAGENET_MEAN, IMAGENET_STD, ManifestDataset, build_transforms
-from geoguessr_ai.gradcam import GradCAM
-from geoguessr_ai.models import build_model
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.data import IMAGENET_MEAN, IMAGENET_STD, ManifestDataset, build_transforms
+from geoguessr_classifier.gradcam import GradCAM
+from geoguessr_classifier.models import build_model
 
 
 def to_display(image: torch.Tensor) -> np.ndarray:

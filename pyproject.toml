@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "geoguessr-ai"
+name = "geoguessr-country-classifier"
 version = "0.1.0"
 description = "Country classification from street-level images (OSV-5M)"
 requires-python = ">=3.11"

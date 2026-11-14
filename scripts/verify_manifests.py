@@ -10,8 +10,8 @@ import sys
 
 import pandas as pd
 
-from geoguessr_ai.config import load_config, load_country_codes, project_path
-from geoguessr_ai.geo import within_km
+from geoguessr_classifier.config import load_config, load_country_codes, project_path
+from geoguessr_classifier.geo import within_km
 
 LATLON = ["latitude", "longitude"]
 failures = []

@@ -121,7 +121,7 @@ async function guess(code) {
   }
 
   renderVerdict(answer, code, playerCorrect, aiCorrect);
-  renderBars(answer.model_top3, answer.country);
+  renderBars(answer.model_ranking, answer.country);
   $("heatmap").src = `/api/heatmaps/${state.model}/${imageId}.png`;
   $("place").textContent = [answer.place, countryName(answer.country)].filter(Boolean).join(", ");
   $("next-button").textContent = state.index + 1 < state.rounds.length ? "Next round →" : "See final result";
@@ -175,10 +175,10 @@ function renderVerdict(answer, code, playerCorrect, aiCorrect) {
   verdict.append(line);
 }
 
-function renderBars(top3, trueCountry) {
+function renderBars(ranking, trueCountry) {
   const container = $("ai-bars");
   container.replaceChildren();
-  for (const { code, probability } of top3) {
+  for (const { code, probability } of ranking) {
     const row = element("div", "bar-row" + (code === trueCountry ? " is-true" : ""));
     const track = element("div", "bar-track");
     const fill = element("div", "bar-fill");

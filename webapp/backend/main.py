@@ -30,6 +30,7 @@ from geoguessr_ai.config import load_config, project_path
 
 SPLIT = os.environ.get("GAME_SPLIT", "val")
 ROUNDS = 10
+TOP_K = 10                  # number of countries of the AI ranking shown after each guess
 HEATMAP_SIZE = 336          # pixels of the heatmap image sent to the browser
 HEATMAP_OPACITY = 0.6       # maximum opacity of the colours, reached where importance is highest
 GAME_DIR = project_path("outputs/game")
@@ -114,14 +115,15 @@ def answer(request: AnswerRequest):
     image = check_image(request.image_id)
     model = check_model(request.model)
     probs = model["probabilities"][model["row"][request.image_id]]
-    top3 = np.argsort(-probs)[:3]
+    ranking = np.argsort(-probs)[:TOP_K]
     return {
         "country": image["country"],
         "latitude": image["latitude"],
         "longitude": image["longitude"],
         "place": image["place"],
-        "model_guess": model["countries"][int(top3[0])],
-        "model_top3": [{"code": model["countries"][int(i)], "probability": round(float(probs[i]), 4)} for i in top3],
+        "model_guess": model["countries"][int(ranking[0])],
+        "model_ranking": [{"code": model["countries"][int(i)], "probability": round(float(probs[i]), 4)}
+                          for i in ranking],
     }
 
 

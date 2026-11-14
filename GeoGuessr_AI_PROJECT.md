@@ -54,6 +54,7 @@ O objetivo da V1 é construir um projeto **reprodutível e incremental**, que fu
 | Foco do desenvolvimento | Construir e aprimorar um modelo principal, não fazer benchmark exaustivo de arquiteturas. O baseline do zero não será otimizado | Definido |
 | Jogo web — arquitetura | Previsões e heatmaps **pré-calculados** por `scripts/export_game_predictions.py`; servidor **FastAPI** só entrega dados; página em **HTML/CSS/JavaScript puro** (sem framework); mapa com **Leaflet** + OpenStreetMap. Código em `webapp/` | Definido em 2026-11-14 |
 | Jogo web — regras | Partidas de **10 rodadas**; país sorteado uniformemente e depois uma imagem dele; botões com o **nome do país** (bandeiras talvez depois); após o palpite: resposta, top-3 da IA, heatmap e **mapa com o local real** | Definido em 2026-11-14 |
+| Jogo web — apresentação | Página em **inglês**, fundo claro, ranking **top-10** da IA. O jogador vê a **foto inteira**, enquanto a IA vê só o quadrado central (49–66% da largura). A comparação humano × IA não é de informação igual; levar isso em conta ao interpretar placares | Definido em 2026-11-14 |
 | Jogo web — imagens | **Validação** durante o desenvolvimento; **teste** só no fim do projeto (`GAME_SPLIT=test`), para não "espiar" o teste | Definido em 2026-11-14 |
 | Documentação | Dois documentos: este (planos e decisões) e `GeoGuessr_AI_RESULTS.md` (resultados e comentários). Análise conjunta no fim do projeto | Definido em 2026-11-14 |
 | Explicabilidade | Investigar heatmaps de regiões relevantes na imagem | Extensão futura |

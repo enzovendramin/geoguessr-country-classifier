@@ -104,6 +104,14 @@ O resultado ficou acima do palpite feito antes do treino (20–35%).
 - **Portugal é o pior (24%)** por semelhança com ES, FR e TR, e não por falta de dados (P1 é balanceado: 1.000 imagens por país).
 - O baseline cumpre o papel: o pipeline é confiável, os erros fazem sentido e há um número de referência (**47,8%**) que os modelos pré-treinados precisam superar.
 
+**Grad-CAM do baseline (2026-11-14)** (`scripts/gradcam_examples.py`; `gradcam_mean.png` e `gradcam_examples.png` na pasta do treino). Mapa do país previsto no último bloco convolucional (14×14), na validação:
+- **Mapa médio sobre as 8.000 imagens:** a importância se concentra na **faixa inferior-central** (estrada, marcações e acostamento), com pico um pouco à esquerda do centro. Por terço da imagem: céu/topo **20%**, meio **37%**, baixo **43%**. O céu quase não é usado.
+- **Exemplos (2 por país):** a maioria dos mapas cai sobre **marcações da estrada** (faixas centrais e laterais), **linha de árvores/vegetação no horizonte** e **postes**.
+- **Indício de atalho:** as duas previsões mais confiantes da amostra (RU → RU com 98% e 91%) concentram a atenção numa **faixa horizontal na parte de baixo**, com cara de painel/capô do carro. **Hipótese:** o modelo associa o tipo de dashcam/carro visível à Rússia. A amostra é pequena (32 imagens): é preciso confirmar com mais exemplos, por exemplo medindo a importância da faixa inferior por país.
+- Nenhum texto sobreposto de dashcam apareceu na amostra; a hipótese desse atalho segue em aberto.
+- O pico à esquerda do centro coincide com a posição da linha central da pista em países de mão direita (maioria dos 16). **Hipótese** a examinar junto com o teste de espelhamento.
+- Limite: com 14×14 de resolução, o mapa indica regiões, não objetos finos (não dá para afirmar que o modelo "lê" placas).
+
 ### 2.2 Etapa 5 — Modelos pré-treinados
 
 *Pendente.*
@@ -123,6 +131,7 @@ O resultado ficou acima do palpite feito antes do treino (20–35%).
 ## 4. Pontos para a análise final
 
 - Verificar a hipótese do sentido do trânsito (teste de espelhamento) e se os textos sobrepostos das dashcams viram atalho.
+- Verificar o possível atalho do painel/capô do carro (visto no Grad-CAM em previsões muito confiantes da Rússia).
 - Comparar o baseline (47,8%) com os modelos pré-treinados; quantificar o ganho do pré-treino.
 - Acompanhar Portugal e o grupo ES/PT/FR/TR nos próximos modelos.
 - O baseline está em *underfitting*: anotar que ele não foi otimizado de propósito, por ser só o baseline educacional.

@@ -17,6 +17,7 @@ transformers==4.57.6        # StreetCLIP (stage 5); <5 keeps huggingface_hub 0.x
 # Web game (webapp/)
 fastapi==0.139.0
 uvicorn==0.50.2
+python-multipart==0.0.32    # photo upload in the web game
 
 # Notebooks
 ipykernel==7.1.0

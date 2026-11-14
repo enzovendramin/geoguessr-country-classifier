@@ -57,6 +57,23 @@ button.primary {
   font-weight: 600;
 }
 button.primary:hover { background: var(--accent-dark); }
+button.secondary {
+  display: block;
+  margin: 10px auto 0;
+  padding: 8px 18px;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-weight: 600;
+}
+button.secondary:hover:not(:disabled) { background: #eef3ff; }
+button.secondary:disabled { opacity: 0.5; }
+
+.upload-card { max-width: 620px; margin: 24px auto 16px; }
+input[type="file"] { width: 100%; font: inherit; }
+#photo-preview-wrapper { margin-bottom: 12px; }
+#photo-screen > #photo-back-button { margin-bottom: 8px; }
 button:disabled { cursor: default; }
 
 .status-bar {

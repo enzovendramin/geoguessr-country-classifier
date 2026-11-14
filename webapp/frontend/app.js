@@ -30,7 +30,7 @@ function showError(error) {
 }
 
 function show(screenId) {
-  for (const id of ["start-screen", "game-screen", "end-screen"]) $(id).hidden = id !== screenId;
+  for (const id of ["start-screen", "game-screen", "end-screen", "photo-screen"]) $(id).hidden = id !== screenId;
 }
 
 function element(tag, className, text) {
@@ -71,6 +71,7 @@ async function init() {
   $("start-button").addEventListener("click", () => startGame().catch(showError));
   $("next-button").addEventListener("click", nextRound);
   $("restart-button").addEventListener("click", () => show("start-screen"));
+  setupPhotoMode();
 }
 
 // ---------- Game flow ----------
@@ -156,6 +157,78 @@ function showEnd() {
   show("end-screen");
 }
 
+// ---------- "Your photo" mode ----------
+
+function setupPhotoMode() {
+  const liveModels = state.config.models.filter((m) => m.live);
+  const select = $("photo-model-select");
+  for (const m of liveModels) {
+    const option = element("option", null, `${m.name} — ${(m.val_accuracy * 100).toFixed(1)}% validation accuracy`);
+    option.value = m.key;
+    select.append(option);
+  }
+  $("photo-button").disabled = liveModels.length === 0;
+
+  $("photo-button").addEventListener("click", () => {
+    show("photo-screen");
+    preloadModel();
+  });
+  $("photo-model-select").addEventListener("change", preloadModel);
+  $("photo-back-button").addEventListener("click", () => show("start-screen"));
+  $("photo-input").addEventListener("change", () => {
+    const file = $("photo-input").files[0];
+    $("photo-result").hidden = true;
+    $("predict-button").disabled = !file;
+    $("photo-preview-wrapper").hidden = !file;
+    if (file) $("photo-preview").src = URL.createObjectURL(file);
+  });
+  $("predict-button").addEventListener("click", () => predictPhoto().catch((error) => {
+    $("photo-status").textContent = `Error: ${error.message}`;
+    $("predict-button").disabled = false;
+  }));
+}
+
+// Load the selected model in the background while the player picks a photo.
+const loadedModels = new Set();
+async function preloadModel() {
+  const key = $("photo-model-select").value;
+  if (!key || loadedModels.has(key)) return;
+  $("photo-status").textContent = "Loading the model in the background (can take up to a minute the first time)…";
+  try {
+    await api(`/api/load-model/${key}`, { method: "POST" });
+    loadedModels.add(key);
+    if ($("photo-model-select").value === key) $("photo-status").textContent = "Model ready.";
+  } catch (error) {
+    $("photo-status").textContent = `Error while loading the model: ${error.message}`;
+  }
+}
+
+async function predictPhoto() {
+  const form = new FormData();
+  form.append("model", $("photo-model-select").value);
+  form.append("file", $("photo-input").files[0]);
+  $("predict-button").disabled = true;
+  $("photo-result").hidden = true;
+  $("photo-status").textContent = loadedModels.has($("photo-model-select").value)
+    ? "Analyzing…"
+    : "Analyzing… (waiting for the model to finish loading)";
+
+  const response = await fetch("/api/predict", { method: "POST", body: form });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.detail ?? `HTTP ${response.status}`);
+
+  const best = result.model_ranking[0];
+  const verdict = $("photo-verdict");
+  verdict.replaceChildren("Model's guess: ", element("strong", null, countryName(best.code)),
+                          ` (${Math.round(best.probability * 100)}%)`);
+  renderBars(result.model_ranking, null, "photo-bars");
+  $("photo-heatmap").src = result.heatmap;
+  $("photo-status").textContent = "";
+  $("photo-result").hidden = false;
+  $("predict-button").disabled = false;
+  $("photo-result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 // ---------- Rendering helpers ----------
 
 function updateScore() {
@@ -175,8 +248,8 @@ function renderVerdict(answer, code, playerCorrect, modelCorrect) {
   verdict.append(line);
 }
 
-function renderBars(ranking, trueCountry) {
-  const container = $("model-bars");
+function renderBars(ranking, trueCountry, containerId = "model-bars") {
+  const container = $(containerId);
   container.replaceChildren();
   for (const { code, probability } of ranking) {
     const row = element("div", "bar-row" + (code === trueCountry ? " is-true" : ""));

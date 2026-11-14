@@ -10,7 +10,9 @@ scripts/export_game_predictions.py  →  outputs/game/   →  webapp/backend (Fa
     outside the site)                    heatmaps, images)     serves the data)             game logic)
 ```
 
-No model runs inside the site: everything is pre-computed, so the server is light and fast.
+No model runs for the game: everything is pre-computed, so the server is light and fast.
+
+**Your photo mode** ("Try your own photo" on the start page): upload any image and the model returns its top-10 countries and heatmap. Here the model does run inside the server: it is loaded in the background when the photo screen opens (up to a minute the first time; StreetCLIP needs ~1.7 GB of GPU memory). Only models whose training run is available in `outputs/runs/` can be used. Photos are processed in memory and not stored.
 
 ## Run
 
@@ -37,7 +39,7 @@ Run step 1 with another `--run`, `--key` and `--name`. The model appears in the 
 
 | File | Role |
 |---|---|
-| `backend/main.py` | FastAPI server: `/api/config`, `/api/new-game`, `/api/images/{id}`, `/api/answer`, `/api/heatmaps/{model}/{id}.png` and the page files |
+| `backend/main.py` | FastAPI server: game routes `/api/config`, `/api/new-game`, `/api/images/{id}`, `/api/answer`, `/api/heatmaps/{model}/{id}.png`; photo mode routes `/api/load-model/{model}`, `/api/predict`; and the page files |
 | `frontend/index.html` | Page structure (start, game and end screens) |
 | `frontend/app.js` | Game logic (rounds, score, API calls, map) |
 | `frontend/style.css` | Styles |

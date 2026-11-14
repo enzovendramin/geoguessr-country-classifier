@@ -21,6 +21,41 @@
       <select id="model-select"></select>
       <p id="split-note" class="note"></p>
       <button id="start-button" class="primary">Start game</button>
+      <button id="photo-button" class="secondary">Try your own photo</button>
+    </section>
+
+    <!-- Your photo screen -->
+    <section id="photo-screen" hidden>
+      <div class="card upload-card">
+        <h2>Try your own photo</h2>
+        <p>Upload a street photo and see which of the 16 countries the model picks.</p>
+        <label for="photo-model-select">Model</label>
+        <select id="photo-model-select"></select>
+        <label for="photo-input">Photo</label>
+        <input type="file" id="photo-input" accept="image/*">
+        <button id="predict-button" class="primary" disabled>Guess the country</button>
+        <p id="photo-status" class="note"></p>
+        <p class="note">The model only knows the 16 countries of the game, so any photo is assigned to one of them. It only sees the central square of the photo. Photos are processed on this computer and not stored.</p>
+      </div>
+
+      <div id="photo-preview-wrapper" class="photo-wrapper" hidden><img id="photo-preview" alt="Uploaded photo"></div>
+
+      <div id="photo-result" hidden>
+        <div class="card verdict-card"><p id="photo-verdict" class="verdict"></p></div>
+        <div class="result-grid">
+          <div class="card">
+            <h4>Model's top 10</h4>
+            <div id="photo-bars"></div>
+          </div>
+          <div class="card">
+            <h4>Where the model looked</h4>
+            <img id="photo-heatmap" class="heatmap" alt="Model heatmap">
+            <p class="note">Red = regions that weighed most in its decision.</p>
+          </div>
+        </div>
+      </div>
+
+      <button id="photo-back-button" class="secondary">Back</button>
     </section>
 
     <!-- Game screen -->

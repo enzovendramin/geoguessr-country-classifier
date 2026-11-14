@@ -25,7 +25,6 @@ Usage:
 import argparse
 import json
 
-import joblib
 import numpy as np
 import pandas as pd
 import torch
@@ -34,28 +33,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from geoguessr_classifier.config import load_config, load_country_codes, project_path
-from geoguessr_classifier.data import ManifestDataset, build_transforms
-from geoguessr_classifier.encoders import StreetCLIPWithProbe, load_streetclip, preprocessing
-from geoguessr_classifier.gradcam import GradCAM, ViTGradCAM
-from geoguessr_classifier.models import build_model
-
-
-def load_explainer(cfg: dict, run_dir, n_classes: int, device) -> dict:
-    """Model wrapped in the right Grad-CAM, plus its preprocessing."""
-    if cfg["model"] == "linear_probe_streetclip":
-        clip, _ = load_streetclip(device)
-        model = StreetCLIPWithProbe(clip, joblib.load(run_dir / "probe.joblib")).eval()
-        transform, resize, crop = preprocessing("streetclip")
-        return {"cam": ViTGradCAM(model, grid=crop // 14), "transform": transform,
-                "decode_height": resize, "crop_fraction": crop / resize, "batch_size": 16,
-                "heatmap": "Grad-CAM (ViT patches)"}
-    model = build_model(cfg["model"], n_classes).to(device)
-    model.load_state_dict(torch.load(run_dir / "best_model.pt", map_location=device))
-    return {"cam": GradCAM(model, model.features[-1]),
-            "transform": build_transforms(cfg["image"], cfg["augmentation"], train=False),
-            "decode_height": cfg["image"]["resize_height"],
-            "crop_fraction": cfg["image"]["crop_size"] / cfg["image"]["resize_height"],
-            "batch_size": 64, "heatmap": "Grad-CAM"}
+from geoguessr_classifier.data import ManifestDataset
+from geoguessr_classifier.explain import load_explainer
 
 
 def place_name(row) -> str:

@@ -64,9 +64,10 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | Fine-tuning | If fine-tuning is done, it will be on **StreetCLIP** (the best model) only, starting with its last blocks | 2026-11-14 |
 | Project scope | Individual project. Deliverables (31/12/2026): PDF report of 6–8 pages + references, written in **English** at the end, and a link to the code | 2026-11-15 |
 | Work plan | Continue without waiting for DCE access. Two tracks: (1) **own CNN** for a hyperparameter/ablation study; (2) **StreetCLIP fine-tuning** (last blocks locally; full fine-tuning only if DCE access is granted) for performance and model adaptation | 2026-11-15 |
+| Clue study | **Mandatory** stages 9 (which clues each model uses) and 10 (clue injection). Clue list and methods in §6.3 | 2026-11-15 |
+| OSV-5M auxiliary columns | `drive_side`, `climate`, `soil`, `land_cover`, `road_index`, `dist_sea` describe the **location**, not the photo. Never a model input in evaluation (leakage). Allowed uses: oracle upper bound (declared as such), auxiliary training targets (multi-task), probing of embeddings, per-group analysis. `drive_side` replaced by our own table (wrong for GB) | 2026-11-15 |
 | Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
 | Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
-| Player clues | Study language, driving side and sun position, learned implicitly or given explicitly | Future extension |
 
 ## 3. Data plan
 
@@ -208,7 +209,7 @@ Show a **heatmap of the regions that influenced the prediction** and check wheth
 - Look at correct and wrong examples, including confusions between similar countries.
 - **Interpretation caveat:** heatmaps approximate attribution; a highlighted region does not prove causality or that the model understands the clue.
 
-### 6.2 Future extension — typical player clues
+### 6.2 Typical player clues
 
 Three groups of clues: **language/script on signs**, **driving side** and **sun position**. Two questions:
 
@@ -217,7 +218,32 @@ Three groups of clues: **language/script on signs**, **driving side** and **sun 
 
 A single photo may not reveal the language, driving side or hemisphere reliably. Sun position may require camera orientation, time and context; never use true coordinates or other metadata that leak the answer.
 
-**Status:** optional, only after a working main model. A negative result is also informative: explicit clues may not help an encoder that already learned them.
+**Status:** now mandatory (stages 9 and 10, plan in §6.3). A negative result is also informative: explicit clues may not help an encoder that already learned them.
+
+### 6.3 Clue study plan (stages 9 and 10)
+
+Clue list inspired by player guides (e.g. Plonk It). Main tool: a pretrained **semantic segmentation** model for street scenes (e.g. SegFormer trained on Cityscapes), which labels every pixel (road, building, vegetation, pole, traffic sign, sky, car, ...). **Category occlusion**: replace all pixels of one category and measure the accuracy drop, per model and per country. This gives a causal measure of each clue type, unlike heatmaps.
+
+| Clue | Stage 9 — is it used? | Stage 10 — does injecting it help? | Feasibility |
+|---|---|---|---|
+| Language and script | Text regions occluded | OCR + language identification, mainly for ES × PT (the hardest pair) | Conditional: first measure how many ES/PT photos contain readable text (512 px images) |
+| Driving side | Flip test; probing of embeddings | Oracle input (our country table) | Easy |
+| Road signs | Segmentation category "traffic sign" occluded | — | Via segmentation |
+| Poles and bollards | Category "pole" (bollards partly "pole"/"fence") | — | Poles yes, bollards partial |
+| Vehicle plates | Too small at 512 px; only indirectly through the "car" category | — | Indirect only |
+| Vegetation and climate | Categories "vegetation", "terrain"; probing for `climate`, `land_cover` | Oracle input; multi-task targets (`climate`, `land_cover`) | Good |
+| Architecture | Category "building" occluded | — | Via segmentation |
+| Sun position | — | — | Out of scope: needs camera heading and time (heading not in OSV-5M); unreliable from one photo |
+| Camera car | Analogue in this dataset: dashcam hood/dashboard. Bottom-band occlusion and "car" category at the bottom | — | Via occlusion and segmentation |
+
+**Stage 9 — which clues each model uses:** quantitative Grad-CAM comparison (baseline CNN, frozen StreetCLIP, fine-tuned StreetCLIP: share of attention per image region and per segmentation category); category occlusion; flip test; probing of embeddings (driving side, climate, land cover).
+
+**Stage 10 — clue injection:**
+- **10a — oracle clues:** true driving side, climate, land cover, etc. concatenated to the classifier input. An upper bound on the possible gain, never a deployable model. Hypothesis: large gain for the baseline CNN, small for StreetCLIP (its remaining confusions are pairs with the same driving side).
+- **10b — multi-task learning:** predict country + climate / land cover / driving side from the photo during training; only the photo at evaluation.
+- **10c — detected clue:** OCR-based language for ES × PT, only if the coverage check shows enough readable text; otherwise documented as not feasible with these images.
+
+Rule: no clue may come from photo metadata at evaluation (coordinates, OSV-5M columns); only oracle experiments use true values, and they are labelled as such.
 
 ## 7. Execution order
 
@@ -234,12 +260,12 @@ Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, 
 - [ ] **Stage 6 — Balancing:** A, A + prior correction and B, with 3 seeds; plus a learning curve on StreetCLIP embeddings (10/50/200/1,000 images per country).
 - [ ] **Stage 7 — CNN ablation study:** one change at a time on the baseline (dropout, batchnorm, colour jitter, horizontal flip, learning rate, batch size, cyclical learning rate, depth). List to be confirmed before running.
 - [ ] **Stage 8 — StreetCLIP fine-tuning:** last blocks first (2–3 configurations: number of blocks, learning rate); full fine-tuning on DCE if available.
-- [ ] **Stage 9 — Robustness:** flip test on StreetCLIP; small set of photos from another source.
+- [ ] **Stage 9 — Which clues each model uses (mandatory):** quantitative Grad-CAM comparison, category occlusion with semantic segmentation, flip test, probing of embeddings, small set of photos from another source (see §6.3).
+- [ ] **Stage 10 — Clue injection (mandatory):** 10a oracle clues, 10b multi-task learning, 10c OCR language clue if feasible (see §6.3).
 - [ ] Final evaluation on the test set; switch the game to test images.
 - [ ] Report (English, 6–8 pages): related work (~5 papers, including published OSV-5M/StreetCLIP results), formalized approach, experiments, conclusion.
-- [ ] (Future) Player clues with ablation tests and, if relevant, explicit modules.
 
-**Indicative calendar:** 15/11–29/11 stage 6 and CNN ablations · 30/11–13/12 StreetCLIP fine-tuning and robustness · 14/12–20/12 final test evaluation, related work, figures · 21/12–31/12 report writing and submission. Before submission: give the professor access to the repository (collaborator or public).
+**Indicative calendar:** 15/11–29/11 stage 6 and stage 7 (CNN ablations) · 30/11–13/12 stage 8 (StreetCLIP fine-tuning) and stage 9 · 14/12–20/12 stage 10, final test evaluation, related work, figures · 21/12–31/12 report writing and submission. Before submission: give the professor access to the repository (collaborator or public).
 
 ## 8. Open questions
 
@@ -249,7 +275,7 @@ Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, 
 4. ~~Minimum per country in the proportional experiment A?~~ Floor of 200 (2026-11-13).
 5. After the first experiments, is it worth increasing the number of images per country?
 6. ~~Which heatmap technique fits the chosen model?~~ Grad-CAM adapted to ViT, with high-norm tokens removed and smoothing (2026-11-14).
-7. How to measure whether language, driving-side and sun clues are learned implicitly before adding them explicitly?
+7. ~~How to measure whether clues are learned implicitly before adding them explicitly?~~ Category occlusion with semantic segmentation, flip test and probing of embeddings (stage 9, §6.3). Sun position left out (2026-11-15).
 
 ## 9. References
 
@@ -281,6 +307,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
 | 2026-11-15 | Photo mode added to the web game ("Try your own photo"), tested and adopted. |
 | 2026-11-15 | Course requirements reviewed. Individual project, report in English at the end. Work continues without waiting for DCE, on two tracks (CNN ablation study and StreetCLIP fine-tuning). Stages 7–9 and an indicative calendar added. |
+| 2026-11-15 | Clue study made mandatory: stage 9 (which clues each model uses) and stage 10 (clue injection), with a clue list and methods (§6.3). Policy for the OSV-5M auxiliary columns defined. |
 | 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
 
 ---

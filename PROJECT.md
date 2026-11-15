@@ -62,6 +62,8 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | StreetCLIP — accepted caveats | License **CC BY-NC 4.0** (non-commercial use: fine for the course and a free site). Pretraining data **not disclosed** (1.1 M street photos, 101 countries): possible overlap with Mapillary/OSV-5M, impossible to check; reported as a caveat | 2026-11-14 |
 | Fresh test set | A test on new (post-2023) Mapillary photos, to rule out pretraining overlap, is **postponed** | 2026-11-14 |
 | Fine-tuning | If fine-tuning is done, it will be on **StreetCLIP** (the best model) only, starting with its last blocks | 2026-11-14 |
+| Project scope | Individual project. Deliverables (31/12/2026): PDF report of 6–8 pages + references, written in **English** at the end, and a link to the code | 2026-11-15 |
+| Work plan | Continue without waiting for DCE access. Two tracks: (1) **own CNN** for a hyperparameter/ablation study; (2) **StreetCLIP fine-tuning** (last blocks locally; full fine-tuning only if DCE access is granted) for performance and model adaptation | 2026-11-15 |
 | Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
 | Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
 | Player clues | Study language, driving side and sun position, learned implicitly or given explicitly | Future extension |
@@ -229,10 +231,15 @@ Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, 
 - [x] **Stage 5 — Main model:** frozen-encoder embeddings (EfficientNet-B0, StreetCLIP) + linear probe; StreetCLIP zero-shot as a reference. **Done 2026-11-14:** StreetCLIP + linear classifier chosen (`scripts/extract_embeddings.py`, `scripts/train_linear_probe.py`, `scripts/zero_shot_streetclip.py`).
 - [x] **Web game:** `webapp/`, built before stage 5 and extended with each new model (only a new export is needed). **Done 2026-11-14**, with the baseline and StreetCLIP (default).
 - [x] **Heatmaps** for the selected model: Grad-CAM for CNNs and Grad-CAM adapted to ViT for StreetCLIP. **Done 2026-11-14.**
-- [ ] **Stage 6 — Balancing:** A, A + prior correction and B, with 3 seeds.
-- [ ] Review results before deciding on more data (P3/P4) and StreetCLIP fine-tuning.
-- [ ] (Future) Player clues with ablation tests and, if relevant, explicit modules.
+- [ ] **Stage 6 — Balancing:** A, A + prior correction and B, with 3 seeds; plus a learning curve on StreetCLIP embeddings (10/50/200/1,000 images per country).
+- [ ] **Stage 7 — CNN ablation study:** one change at a time on the baseline (dropout, batchnorm, colour jitter, horizontal flip, learning rate, batch size, cyclical learning rate, depth). List to be confirmed before running.
+- [ ] **Stage 8 — StreetCLIP fine-tuning:** last blocks first (2–3 configurations: number of blocks, learning rate); full fine-tuning on DCE if available.
+- [ ] **Stage 9 — Robustness:** flip test on StreetCLIP; small set of photos from another source.
 - [ ] Final evaluation on the test set; switch the game to test images.
+- [ ] Report (English, 6–8 pages): related work (~5 papers, including published OSV-5M/StreetCLIP results), formalized approach, experiments, conclusion.
+- [ ] (Future) Player clues with ablation tests and, if relevant, explicit modules.
+
+**Indicative calendar:** 15/11–29/11 stage 6 and CNN ablations · 30/11–13/12 StreetCLIP fine-tuning and robustness · 14/12–20/12 final test evaluation, related work, figures · 21/12–31/12 report writing and submission. Before submission: give the professor access to the repository (collaborator or public).
 
 ## 8. Open questions
 
@@ -273,6 +280,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-14 | Stage 5 done: EfficientNet-B0 + linear 45.8%, StreetCLIP zero-shot 84.3%, StreetCLIP + linear 90.7% (validation). Main model: StreetCLIP + linear. Rule and protocol fixed before the results. |
 | 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
 | 2026-11-15 | Photo mode added to the web game ("Try your own photo"), tested and adopted. |
+| 2026-11-15 | Course requirements reviewed. Individual project, report in English at the end. Work continues without waiting for DCE, on two tracks (CNN ablation study and StreetCLIP fine-tuning). Stages 7–9 and an indicative calendar added. |
 | 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
 
 ---

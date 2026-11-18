@@ -17,8 +17,12 @@ cd "$SLURM_SUBMIT_DIR"
 source ~/venvs/geoguessr/bin/activate
 echo "node: $(hostname) | gpu: $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader)"
 
+# Resumable: runs already finished (metrics_val.json present) are skipped.
+is_done() { compgen -G "outputs/runs/*_$1/metrics_val.json" > /dev/null || compgen -G "outputs/runs/*_$1_[0-9]*/metrics_val.json" > /dev/null; }
+
 run() {  # run <name> <override>...
   local name=$1; shift
+  if is_done "abl_${name}"; then echo "abl_${name}: already done, skipped"; return; fi
   local sets=()
   for s in "$@"; do sets+=(--set "$s"); done
   python scripts/train.py --train train_p1 --name "abl_${name}" --seed 42 --workers 6 "${sets[@]}" \

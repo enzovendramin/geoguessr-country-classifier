@@ -1,6 +1,6 @@
 # GeoGuessr Country Classifier — Results and comments
 
-> **Last update:** 2026-11-14  
+> **Last update:** 2026-11-18  
 > This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
@@ -15,6 +15,9 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-14 | Stage 5 | Frozen EfficientNet-B0 + linear (C = 0.003) | P1 (16,000) | validation | 45.8% | 71.4% | 0.456 | `outputs/runs/2026-11-14_probe_efficientnet_b0_p1/` |
 | 2026-11-14 | Stage 5 | StreetCLIP zero-shot | none | validation | 84.3% | 97.2% | 0.842 | `outputs/runs/2026-11-14_zero_shot_streetclip/` |
 | 2026-11-14 | Stage 5 ★ | **Frozen StreetCLIP + linear (C = 0.01)**, main model | P1 (16,000) | validation | **90.7%** | **98.6%** | **0.907** | `outputs/runs/2026-11-14_probe_streetclip_p1/` |
+| 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration A (3 draws) | A (16,000, proportional) | validation | 87.9% ± 0.2 | 98.0% | 0.879 | `outputs/stage6/` |
+| 2026-11-18 | Stage 6 | StreetCLIP + linear, A + prior correction (3 draws) | A (16,000) | validation | 89.9% ± 0.2 | 98.3% | 0.899 | `outputs/stage6/` |
+| 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration B (3 draws) | B (16,000, balanced) | validation | 90.7% ± 0.1 | 98.6% | 0.907 | `outputs/stage6/` |
 
 ---
 
@@ -176,9 +179,44 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 
 **Photos from another source (2026-11-15)** (photo mode of the web game, StreetCLIP + linear): 4 Google Street View screenshots, 2 from Japan, 1 from Canada and 1 from South Africa, were all classified correctly. An anecdotal check, not a metric (4 images, chosen by hand), but a first sign that the model is not limited to Mapillary dashcam photos.
 
-### 2.3 Stage 6 — Balancing experiment
+### 2.3 Stage 6 — Balancing experiment and learning curve (2026-11-18)
 
-*Pending.*
+**Setup** (protocol in PROJECT.md §2 and §4): 3 training draws per configuration (sampling seeds 42, 43, 44; seed 42 = the original P1 and `train_exp_a`), validation fixed. StreetCLIP embeddings of all draws extracted on the DCE (RTX 3090, ~103 images/s; the seed-42 B draw gives exactly the stage 5 result, 90.7%). Linear classifier as in stage 5, C chosen on validation for every run. Mean ± standard deviation over the 3 draws. Run folders `outputs/runs/2026-11-18_probe_streetclip_dce_*`, summary in `outputs/stage6/`.
+
+**Balancing, StreetCLIP + linear classifier (validation):**
+
+| Configuration | Accuracy | Top-3 | Macro-F1 |
+|---|---:|---:|---:|
+| A — proportional | 87.9% ± 0.2 | 98.0% | 0.879 ± 0.002 |
+| A + prior correction | 89.9% ± 0.2 | 98.3% | 0.899 ± 0.002 |
+| B — balanced | **90.7% ± 0.1** | **98.6%** | **0.907 ± 0.001** |
+
+- Training on A costs **2.8 points**. The prior correction recovers **2.0** of them (prior bias); the remaining **0.8** is the cost of seeing fewer images of the rare countries, which no correction can recover.
+- The variation between draws (0.1–0.2 points) is much smaller than these differences, so the ranking B > A + correction > A holds for every draw. (The absolute values still carry the ±1.1-point margin of a validation set of 8,000 images; the three configurations are compared on the same images.)
+
+**Per country (accuracy, mean over the 3 draws):**
+
+| | AR | AU | BR | CA | ES | FR | GB | JP | MX | NZ | PT | RU | TH | TR | US | ZA |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | 78 | 96 | 93 | **72** | 74 | 92 | 95 | 97 | 84 | 91 | **69** | 95 | 96 | 83 | **98** | 94 |
+| A + correction | 85 | 96 | 89 | 89 | 72 | 88 | 95 | 96 | 88 | 94 | 77 | 94 | 96 | 89 | 92 | 95 |
+| B | 87 | 96 | 89 | 92 | 74 | 88 | 96 | 96 | 89 | 96 | 80 | 94 | 97 | 90 | 90 | 96 |
+
+- The prior mostly acts on the hard pairs: with 42% of the training images from the US, the US reaches 98% but **Canada drops to 72%** (92% in B). The correction brings Canada back to 89%.
+- The countries with the fewest images in A gain the most from balancing: AR (231 images in A) 78 → 87%, PT (287) 69 → 80%, TR (244) 83 → 90%. Countries with more images in A than in B (US, FR, BR) lose a few points in B: the trade-off a uniform game wants.
+
+**Learning curve, StreetCLIP + linear classifier (balanced B draws, nested 10 ⊂ 50 ⊂ 200 ⊂ 1,000 images per country):**
+
+| Images per country | 0 (zero-shot) | 10 | 50 | 200 | 1,000 |
+|---|---:|---:|---:|---:|---:|
+| Validation accuracy | 84.3% | 82.0% ± 1.7 | 87.3% ± 0.3 | 89.1% ± 0.1 | 90.7% ± 0.1 |
+
+- With only **10 images per country the linear classifier is below zero-shot** (82.0% vs 84.3%), with a large spread between draws: so few examples do not beat the text labels. From 50 images on, training is better than zero-shot.
+- Gains shrink but do not stop: +5.3 points from 10 to 50, +1.8 from 50 to 200, +1.6 from 200 to 1,000 (each step ×4–5 images). The curve is still rising at 1,000. **Hypothesis:** larger sets (P2, P3) would add roughly 1–2 points per ×5 images.
+- In one draw (seed 44, 50 per country) the best C was the smallest of the grid (0.001): the grid edge, with little effect on the curve.
+- Chart: `outputs/stage6/learning_curve.png`.
+
+**Baseline CNN (secondary comparison):** pending (DCE job). Seed-42 B run: 47.8%, the same as the stage 4 baseline on the laptop.
 
 ---
 
@@ -190,6 +228,8 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 - **Duplicate StreetCLIP download avoided (2026-11-14):** the repository only has `pytorch_model.bin`; when loading, `transformers` 4.57 looked for a *safetensors* version in an automatic (unofficial) pull request on the Hub and started downloading another 1.7 GB. Fix: `from_pretrained(..., use_safetensors=False)`, which loads the official file safely (`weights_only`). The TensorFlow import (installed globally, unused) is also disabled (`USE_TF=0`).
 
 - **DCE setup (2026-11-18):** environment of 7.5 GB (PyTorch 2.11 for CUDA 12.8); 32,000 images (P1, validation, test) downloaded on the cluster in 9.8 min, 0 failures, all verified; StreetCLIP weights cached. Smoke test (baseline CNN, 2 epochs on P0) on an RTX 3090: 11–13 s per epoch vs 24 s on the laptop, with 6 data loading workers (Linux has no Windows memory limit issue); validation accuracy 13.2% (13.7% on the laptop; small difference from random variation). Whole job: 50 s.
+
+- **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again.
 
 ## 4. Points for the final analysis
 

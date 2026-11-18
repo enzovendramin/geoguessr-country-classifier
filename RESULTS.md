@@ -189,6 +189,8 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 - With these changes, training became GPU-bound (99% usage) instead of limited by image loading.
 - **Duplicate StreetCLIP download avoided (2026-11-14):** the repository only has `pytorch_model.bin`; when loading, `transformers` 4.57 looked for a *safetensors* version in an automatic (unofficial) pull request on the Hub and started downloading another 1.7 GB. Fix: `from_pretrained(..., use_safetensors=False)`, which loads the official file safely (`weights_only`). The TensorFlow import (installed globally, unused) is also disabled (`USE_TF=0`).
 
+- **DCE setup (2026-11-18):** environment of 7.5 GB (PyTorch 2.11 for CUDA 12.8); 32,000 images (P1, validation, test) downloaded on the cluster in 9.8 min, 0 failures, all verified; StreetCLIP weights cached. Smoke test (baseline CNN, 2 epochs on P0) on an RTX 3090: 11–13 s per epoch vs 24 s on the laptop, with 6 data loading workers (Linux has no Windows memory limit issue); validation accuracy 13.2% (13.7% on the laptop; small difference from random variation). Whole job: 50 s.
+
 ## 4. Points for the final analysis
 
 - Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut.

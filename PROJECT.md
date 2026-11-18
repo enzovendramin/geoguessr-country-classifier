@@ -43,7 +43,8 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | Sequences | The OSV-5M train split has several photos per sequence; no per-sequence cap inside training, but no sequence is shared between train and validation | 2026-11-13 (results §1.3) |
 | Experiment A | Proportional to the original train frequency, with a floor of 200/country (not triggered: minimum = 231, AR) | 2026-11-13 |
 | Train/test | Keep the official splits; never train on test images | Decided |
-| Hardware | Local: RTX 3050 Laptop 6 GB, 16 GB RAM, ~18 GB free disk. DCE GPU access requested through the professor, pending | In progress |
+| Hardware | Local: RTX 3050 Laptop 6 GB, 16 GB RAM, ~17 GB free disk. **DCE** (Slurm cluster): `sh` nodes RTX 3090 24 GB (`gpu_prod_long`, up to 48 h), `dani` RTX 5080 16 GB and `tx` RTX 2080 Ti 11 GB (`gpu_prod_night`, up to 12 h); 30 GB RAM per node. Setup in `jobs/` | DCE access since 2026-11-18 |
+| DCE workflow | Code through the private GitHub repository (read-only deploy key on the cluster); environment in `~/venvs/geoguessr`; images downloaded on the cluster with the same scripts; heavy runs as `sbatch` jobs, results copied back to the laptop for documentation and the game | 2026-11-18 |
 | Image download | Remote partial reads of the Hugging Face zips (*HTTP range requests*), one request per image. See 3.5 | Since 2026-11-13 |
 | Local storage | Keep images + manifests (+ code in git). Raw CSVs and the index can be deleted once **all** manifests are generated and verified | Decided |
 | Preprocessing | Resize to 256 px height and crop 224×224 (random in training, centered in evaluation), which removes the 4:3 vs 16:9 shortcut. **Never flip horizontally** (it would invert the driving side and mirror text) | 2026-11-13 |
@@ -307,6 +308,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
 | 2026-11-15 | Photo mode added to the web game ("Try your own photo"), tested and adopted. |
 | 2026-11-15 | Course requirements reviewed. Individual project, report in English at the end. Work continues without waiting for DCE, on two tracks (CNN ablation study and StreetCLIP fine-tuning). Stages 7–9 and an indicative calendar added. |
+| 2026-11-18 | DCE access set up: code, environment, images (P1, validation, test) and StreetCLIP weights on the cluster; end-to-end smoke test passed. |
 | 2026-11-15 | Clue study made mandatory: stage 9 (which clues each model uses) and stage 10 (clue injection), with a clue list and methods (§6.3). Policy for the OSV-5M auxiliary columns defined. |
 | 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
 

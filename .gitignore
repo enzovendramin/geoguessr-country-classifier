@@ -1,6 +1,7 @@
 # Data and generated outputs (large files, never versioned)
 data/
 outputs/
+logs/
 *.npy
 *.pt
 *.pth

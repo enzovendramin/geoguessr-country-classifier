@@ -12,6 +12,7 @@ scikit-learn==1.6.1
 matplotlib==3.10.6
 tqdm==4.67.3
 huggingface_hub==0.36.2
+pyarrow==23.0.1             # reads the shard index (parquet)
 transformers==4.57.6        # StreetCLIP (stage 5); <5 keeps huggingface_hub 0.x
 
 # Web game (webapp/)

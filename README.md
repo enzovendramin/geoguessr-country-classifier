@@ -15,6 +15,7 @@ src/         reusable code (geoguessr_classifier package)
 notebooks/   explorations and plots
 outputs/     results and trained models (not in git)
 webapp/      web game (FastAPI + HTML/CSS/JavaScript), see webapp/README.md
+jobs/        scripts for the DCE GPU cluster (Slurm), see jobs/README.md
 ```
 
 ## Setup

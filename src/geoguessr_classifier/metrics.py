@@ -20,6 +20,25 @@ def compute_metrics(logits: np.ndarray, labels: np.ndarray) -> dict:
     }
 
 
+def train_prior(train_labels: np.ndarray, n_classes: int) -> np.ndarray:
+    """Share of each class in the training set actually used (the "train prior")."""
+    counts = np.bincount(train_labels, minlength=n_classes)
+    if (counts == 0).any():
+        raise ValueError("a class has no training image: its prior would be zero")
+    return counts / counts.sum()
+
+
+def prior_correct(logits: np.ndarray, prior: np.ndarray) -> np.ndarray:
+    """Remove the training prior from the scores, for evaluation where every class is equally likely.
+
+    A classifier trained with cross-entropy estimates p_train(c|x), proportional to
+    p(x|c) * p_train(c). Dividing by p_train(c), i.e. subtracting log p_train(c) from the
+    logits, leaves p(x|c), which ranks classes as a model trained with a uniform prior would
+    (label-shift correction, Saerens et al., 2002). With a uniform prior nothing changes.
+    """
+    return logits - np.log(prior)[None, :]
+
+
 def per_country_accuracy(logits: np.ndarray, labels: np.ndarray, countries: list[str]) -> pd.DataFrame:
     predictions = logits.argmax(axis=1)
     rows = []

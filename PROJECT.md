@@ -1,8 +1,8 @@
 # GeoGuessr Country Classifier — Plans and decisions
 
 > **Status:** stages 0–5 done. Main model: **frozen StreetCLIP + linear classifier** (90.7% validation accuracy)  
-> **Last update:** 2026-11-14  
-> **Next step:** stage 6 (balancing), learning curve, P2 or StreetCLIP fine-tuning.  
+> **Last update:** 2026-11-18  
+> **Next step:** run stage 6 (balancing + learning curve) and stage 7 (CNN ablations) on the DCE; then stage 8 (StreetCLIP fine-tuning).  
 > This document records **plans, rules and decisions**. Measurements, results and comments are in [RESULTS.md](RESULTS.md).
 
 ## 1. Overview
@@ -67,6 +67,13 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | Work plan | Continue without waiting for DCE access. Two tracks: (1) **own CNN** for a hyperparameter/ablation study; (2) **StreetCLIP fine-tuning** (last blocks locally; full fine-tuning only if DCE access is granted) for performance and model adaptation | 2026-11-15 |
 | Clue study | **Mandatory** stages 9 (which clues each model uses) and 10 (clue injection). Clue list and methods in §6.3 | 2026-11-15 |
 | OSV-5M auxiliary columns | `drive_side`, `climate`, `soil`, `land_cover`, `road_index`, `dist_sea` describe the **location**, not the photo. Never a model input in evaluation (leakage). Allowed uses: oracle upper bound (declared as such), auxiliary training targets (multi-task), probing of embeddings, per-group analysis. `drive_side` replaced by our own table (wrong for GB) | 2026-11-15 |
+| Stage 6 — models | **StreetCLIP + linear classifier** (main model) and the **baseline CNN** as a secondary comparison: with a frozen encoder only the decision boundary sees the imbalance, while a CNN trained from scratch also learns its features from it | 2026-11-18 |
+| Stage 6 — repetitions | **Split seed** (42: test, validation and the leakage-free training queue of `train_master.csv`) kept apart from the **sampling seed** (which training images a repetition uses). 3 sampling seeds (42, 43, 44); seed 42 = the original `train_p1` / `train_exp_a`. A and B of one seed come from the same shuffled queue. Each CNN run uses its sampling seed as training seed. Results reported as mean and standard deviation over the 3 seeds. Script: `scripts/build_sample_manifests.py` | 2026-11-18 |
+| Stage 6 — prior correction | An evaluation option of the same model A (same chosen C or epoch): `log` of the class shares **actually used in that training run** subtracted from the scores | 2026-11-18 |
+| Stage 6 — learning curve | StreetCLIP + linear classifier; in each of the 3 B draws, a fixed random order per country gives nested sets **10 ⊂ 50 ⊂ 200 ⊂ 1,000** per country (one full curve per seed); C chosen on validation for every size and draw with the same grid; scaler fitted on that training set only; mean and standard deviation per size; zero-shot as the 0-image reference | 2026-11-18 |
+| Stage 7 — ablation list | One change at a time with respect to the baseline (P1, training seed 42): dropout 0 and 0.5; no BatchNorm; no colour jitter; horizontal flip on (deliberate exception, to measure the cost of losing the driving-side clue); learning rate 0.0003 and 0.003; batch size 32 and 128 (learning rate unchanged); constant learning rate and one-cycle (cyclical) schedule; 3 and 5 convolutional blocks. One run each (13); random variation estimated from the 3 B runs of stage 6 | 2026-11-18 |
+| CNN configuration | Every model and training option is in the YAML config (`model.channels`, `model.dropout`, `model.batchnorm`, `training.scheduler`, ...); unknown options are rejected; single options can be changed with `--set` and the full configuration actually used is saved with each run | 2026-11-18 |
+| Stage 8 — approach | Separate fine-tuning script reusing the dataset, metrics and run folders; trainable parameters kept in FP32 with mixed precision (autocast + gradient scaling); start by unfreezing the last vision blocks + classification head, logging which parameters receive gradients; a short run first to check weight updates, memory and checkpoint loading, before comparing configurations | 2026-11-18 |
 | Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
 | Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
 
@@ -154,7 +161,7 @@ Tools: `scripts/build_manifests.py` (build) and `scripts/verify_manifests.py` (c
 | Downloaded images | Yes | Essential data |
 | Manifests (`data/manifests/`) | **Yes, required** | They record split, phase, coordinates, cell and seed; without them there is no reproducibility and a risk of mixing test into training |
 | Code and configuration | Yes (git) | Everything can be rebuilt from scratch |
-| Raw `train.csv` / `test.csv` (~3 GB) | No, once **all** manifests (P0–P4, validation, test) are generated and verified | Identical to the Hugging Face files (checked); can be downloaded again |
+| Raw `train.csv` / `test.csv` (~3 GB) | Yes **until stage 10**; afterwards no | The OSV-5M auxiliary columns (`climate`, `land_cover`, ...) needed by stages 9–10 are only in these files, not in the manifests. Identical to the Hugging Face files (checked); can be downloaded again |
 | `id → shard` index | Optional | Rebuilt in minutes |
 
 ## 4. Balancing experiment
@@ -167,7 +174,11 @@ Tools: `scripts/build_manifests.py` (build) and `scripts/verify_manifests.py` (c
 | A + prior correction | 16,000 (same model as A) | Proportional, but `log(train_prior)` is subtracted from the logits at inference | No retraining; separates the effect of the prior from the effect of learning |
 | B — Balanced | 16,000 | 1,000 images per country | Same model, protocol and evaluation |
 
-*Train prior* = share of each country in the training set. A model trained with an uneven prior tends to favour frequent countries on ambiguous images, which hurts in a uniform game. Each configuration will be repeated with **3 seeds** to estimate random variation. All models trained so far use P1 (1,000 per country), i.e. configuration **B**.
+*Train prior* = share of each country in the training set. A model trained with an uneven prior tends to favour frequent countries on ambiguous images, which hurts in a uniform game. All models trained up to stage 5 use P1 (1,000 per country), i.e. configuration **B**.
+
+**Prior correction (formalized).** A classifier trained with cross-entropy estimates $p_\text{train}(c \mid x) \propto p(x \mid c)\, p_\text{train}(c)$. The appearance of each country, $p(x \mid c)$, is the same in training and in the game; only the prior changes. For a uniform game the scores become $s'_c = s_c - \log p_\text{train}(c)$, with no retraining (label-shift correction, Saerens et al., 2002). Comparing A, A + correction and B separates two effects of training on A: the **prior bias** (A → A + correction) and the **fewer examples of rare countries** (A + correction → B), which no correction can recover.
+
+**Protocol (2026-11-18):** both StreetCLIP + linear classifier (main) and the baseline CNN (secondary); 3 repetitions that change only the training draw (sampling seeds 42, 43, 44; validation and test fixed); mean and standard deviation over the repetitions. Details in §2.
 
 **Rule for configuration A (2026-11-13):** allocation proportional to each country's frequency in the original train split, with a floor of 200 per country. A country below the floor gets 200 and the rest is redistributed proportionally among the others; rounding uses the largest-remainder method so that the total is exactly 16,000. With the current countries the floor is not triggered:
 
@@ -177,7 +188,7 @@ Tools: `scripts/build_manifests.py` (build) and `scripts/verify_manifests.py` (c
 
 The images of A are the start of the same shuffled queue used for the P phases, so A and P share images.
 
-A learning curve on balanced sets of 2k, 5k and 10k images/country may follow. **Do not confuse** the gain from more data with the gain from balancing.
+A learning curve on smaller balanced sets (10, 50, 200, 1,000 images/country, StreetCLIP + linear classifier) is part of stage 6; larger sets (2k, 5k, 10k) only if the curve is still rising at 1,000. **Do not confuse** the gain from more data with the gain from balancing.
 
 **Hypothesis (not a result):** balanced training may improve per-country metrics when the game is also uniform across countries.
 
@@ -248,7 +259,7 @@ Rule: no clue may come from photo metadata at evaluation (coordinates, OSV-5M co
 
 ## 7. Execution order
 
-Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, for full fine-tuning and large sets. Results of each stage are in `RESULTS.md`.
+Stages 0–5 ran on the local machine (RTX 3050). Since 2026-11-18 GPU training and large downloads run on the DCE as `sbatch` jobs (`jobs/`), while light work (linear classifiers, summaries, documentation, web game) stays on the laptop. Results of each stage are in `RESULTS.md`.
 
 - [x] **Stage 0 — Structure:** git repository, Python environment, folders, `requirements.txt`, `.gitignore`. *Done when:* working environment and first commit. **Done 2026-11-13.** The `.venv` reuses the globally installed libraries (`--system-site-packages`) to save disk space; a CUDA `torchvision` is installed inside it because the global one was CPU-only. Check: `scripts/check_environment.py`.
 - [x] **Stage 1 — Countries:** `scripts/count_eligible_countries.py` reproduces the eligible countries; the 16 are fixed in `configs/countries.yaml`. **Done 2026-11-13.**
@@ -258,9 +269,9 @@ Stages 0–6 run on the local machine (RTX 3050). The DCE is only needed later, 
 - [x] **Stage 5 — Main model:** frozen-encoder embeddings (EfficientNet-B0, StreetCLIP) + linear probe; StreetCLIP zero-shot as a reference. **Done 2026-11-14:** StreetCLIP + linear classifier chosen (`scripts/extract_embeddings.py`, `scripts/train_linear_probe.py`, `scripts/zero_shot_streetclip.py`).
 - [x] **Web game:** `webapp/`, built before stage 5 and extended with each new model (only a new export is needed). **Done 2026-11-14**, with the baseline and StreetCLIP (default).
 - [x] **Heatmaps** for the selected model: Grad-CAM for CNNs and Grad-CAM adapted to ViT for StreetCLIP. **Done 2026-11-14.**
-- [ ] **Stage 6 — Balancing:** A, A + prior correction and B, with 3 seeds; plus a learning curve on StreetCLIP embeddings (10/50/200/1,000 images per country).
-- [ ] **Stage 7 — CNN ablation study:** one change at a time on the baseline (dropout, batchnorm, colour jitter, horizontal flip, learning rate, batch size, cyclical learning rate, depth). List to be confirmed before running.
-- [ ] **Stage 8 — StreetCLIP fine-tuning:** last blocks first (2–3 configurations: number of blocks, learning rate); full fine-tuning on DCE if available.
+- [ ] **Stage 6 — Balancing:** A, A + prior correction and B, 3 sampling seeds, StreetCLIP + linear classifier and baseline CNN; plus a learning curve on StreetCLIP embeddings (10/50/200/1,000 images per country). Code ready 2026-11-18: `scripts/build_sample_manifests.py`, `scripts/train_linear_probe.py` (`--per-country`, `--prior-correction`), `scripts/train.py` (`--seed`, `--prior-correction`), `scripts/summarize_stage6.py`, jobs `stage6_download.sbatch` and `stage6_gpu.sbatch`.
+- [ ] **Stage 7 — CNN ablation study:** one change at a time on the baseline; list fixed 2026-11-18 (§2). Code ready: options in `configs/baseline_cnn.yaml`, `--set` in `scripts/train.py`, job `stage7_ablations.sbatch`.
+- [ ] **Stage 8 — StreetCLIP fine-tuning:** last blocks first (2–3 configurations: number of blocks, learning rate), on the DCE; full fine-tuning if useful. Approach in §2; configurations decided after the short check run.
 - [ ] **Stage 9 — Which clues each model uses (mandatory):** quantitative Grad-CAM comparison, category occlusion with semantic segmentation, flip test, probing of embeddings, small set of photos from another source (see §6.3).
 - [ ] **Stage 10 — Clue injection (mandatory):** 10a oracle clues, 10b multi-task learning, 10c OCR language clue if feasible (see §6.3).
 - [ ] Final evaluation on the test set; switch the game to test images.
@@ -306,11 +317,12 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-14 | Grad-CAM on the baseline. Web game built before stage 5: FastAPI + plain JavaScript + Leaflet, pre-computed predictions, 10 rounds, country names, map of the actual location, validation images. |
 | 2026-11-14 | Stage 5 done: EfficientNet-B0 + linear 45.8%, StreetCLIP zero-shot 84.3%, StreetCLIP + linear 90.7% (validation). Main model: StreetCLIP + linear. Rule and protocol fixed before the results. |
 | 2026-11-14 | StreetCLIP + linear added to the game (default model), with Grad-CAM adapted to ViT. |
+| 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
 | 2026-11-15 | Photo mode added to the web game ("Try your own photo"), tested and adopted. |
 | 2026-11-15 | Course requirements reviewed. Individual project, report in English at the end. Work continues without waiting for DCE, on two tracks (CNN ablation study and StreetCLIP fine-tuning). Stages 7–9 and an indicative calendar added. |
-| 2026-11-18 | DCE access set up: code, environment, images (P1, validation, test) and StreetCLIP weights on the cluster; end-to-end smoke test passed. |
 | 2026-11-15 | Clue study made mandatory: stage 9 (which clues each model uses) and stage 10 (clue injection), with a clue list and methods (§6.3). Policy for the OSV-5M auxiliary columns defined. |
-| 2026-11-14 | Fresh post-2023 test postponed. Fine-tuning, if any, only on StreetCLIP. Repository renamed `geoguessr-country-classifier`, all content in English, private GitHub repository. |
+| 2026-11-18 | DCE access set up: code, environment, images (P1, validation, test) and StreetCLIP weights on the cluster; end-to-end smoke test passed. |
+| 2026-11-18 | Stage 6 protocol fixed (both models, split seed vs sampling seed, 3 draws, prior correction as an evaluation option, nested learning curve); stage 7 ablation list fixed; stage 8 approach defined. CNN options moved into the config, unknown options rejected; linear-probe runs no longer overwrite each other and check the embedding ids. Raw CSVs kept until stage 10. |
 
 ---
 

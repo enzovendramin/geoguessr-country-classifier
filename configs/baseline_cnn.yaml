@@ -1,6 +1,12 @@
 # Stage 4 baseline: small CNN trained from scratch (decided 2026-11-13).
+# Every option must be listed in scripts/train.py (unknown options are rejected).
+# Stage 7 ablations change one option at a time with --set section.option=value.
 
-model: small_cnn
+model:
+  name: small_cnn
+  channels: [32, 64, 128, 256]   # one convolutional block per entry (4 blocks -> 14x14 maps)
+  dropout: 0.3                   # before the final linear layer
+  batchnorm: true                # BatchNorm after every convolution
 seed: 42
 
 image:
@@ -10,13 +16,15 @@ image:
 augmentation:               # training only; validation/test use a fixed center crop
   random_crop: true
   color_jitter: {brightness: 0.2, contrast: 0.2, saturation: 0.2, hue: 0.02}
-  horizontal_flip: false    # never: it would invert the driving side and mirror sign text
+  horizontal_flip: false    # never in the main runs: it would invert the driving side and mirror
+                            # sign text (only switched on as a stage 7 ablation, to measure it)
 
 training:
   epochs: 30
   batch_size: 64
-  learning_rate: 0.001      # AdamW, cosine decay to zero
+  learning_rate: 0.001      # AdamW; peak learning rate for one_cycle
   weight_decay: 0.05
+  scheduler: cosine         # cosine (decay to zero) | constant | one_cycle
   mixed_precision: true
   num_workers: 2            # CPU processes decoding images, per loader (train and validation each
                             # have their own). On Windows each one loads its own copy of PyTorch

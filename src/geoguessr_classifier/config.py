@@ -1,5 +1,6 @@
 """Load project configuration and resolve paths relative to the project root."""
 
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -21,3 +22,13 @@ def load_country_codes() -> list[str]:
 def project_path(relative: str) -> Path:
     """Turn a path from the config (e.g. 'data/raw') into an absolute path."""
     return PROJECT_ROOT / relative
+
+
+def new_run_dir(name: str) -> Path:
+    """Create outputs/runs/<date>_<name>; if it already exists, add _2, _3... (never overwrite)."""
+    base = project_path("outputs/runs")
+    run_dir, k = base / f"{date.today().isoformat()}_{name}", 2
+    while run_dir.exists():
+        run_dir, k = base / f"{date.today().isoformat()}_{name}_{k}", k + 1
+    run_dir.mkdir(parents=True)
+    return run_dir

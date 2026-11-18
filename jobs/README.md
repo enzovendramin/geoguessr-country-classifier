@@ -22,6 +22,13 @@ srun -p cpu_inter -t 01:00:00 python scripts/download_images.py train_p1 val tes
 | Script | Purpose | Partition | Time limit |
 |---|---|---|---|
 | `smoke_test.sbatch` | End-to-end check: 2 epochs of the baseline CNN on P0 | `gpu_prod_long` | 15 min |
+| `stage6_download.sbatch` | Stage 6: build the training draws (A and B × seeds 42, 43, 44), download and verify their images | `cpu_prod` | 1 h 30 |
+| `stage6_gpu.sbatch` | Stage 6: StreetCLIP embeddings of the draws + validation, then 6 CNN runs (A and B × 3 seeds). After the download job | `gpu_prod_long` | 4 h |
+| `stage7_ablations.sbatch` | Stage 7: 13 CNN ablation runs on P1, one change at a time | `gpu_prod_night` | 11 h |
+
+A job can wait for another one: `sbatch --dependency=afterok:<jobid> jobs/stage6_gpu.sbatch` starts only if the download job ended without error.
+
+Results stay in `outputs/` on the cluster; copy back what the laptop needs, e.g. `scp -r dce:geoguessr-country-classifier/outputs/embeddings/streetclip outputs/embeddings/`.
 
 ```bash
 mkdir -p logs
@@ -32,6 +39,8 @@ cat logs/geo-smoke-<jobid>.out   # output
 
 ## Cluster notes
 
+- Jobs submitted with `sbatch` keep running when the SSH connection closes or the laptop is off; an interactive `srun` stops with the connection.
+- Each job gets a whole node (8 CPUs on the `sh` nodes), hence `--workers 6` for data loading. `gpu_prod_night` only runs jobs in the evening and at weekends (during the day it is `down`: jobs can be submitted and wait in the queue).
 - GPU nodes: `sh` RTX 3090 24 GB (`gpu_prod_long`, up to 48 h), `dani` RTX 5080 16 GB and `tx` RTX 2080 Ti 11 GB (`gpu_prod_night`, evenings and weekends, up to 12 h). Interactive tests: `gpu_inter` (2 h).
 - Do not run computations on the gateway; use `srun` or `sbatch`.
 - Keep the home directory well below 100 GB; the Hugging Face cache (`~/.cache/huggingface`) can be deleted and downloaded again.

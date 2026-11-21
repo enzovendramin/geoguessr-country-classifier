@@ -1,6 +1,6 @@
 # GeoGuessr Country Classifier — Results and comments
 
-> **Last update:** 2026-11-18  
+> **Last update:** 2026-11-21  
 > This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
@@ -18,6 +18,9 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration A (3 draws) | A (16,000, proportional) | validation | 87.9% ± 0.2 | 98.0% | 0.879 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, A + prior correction (3 draws) | A (16,000) | validation | 89.9% ± 0.2 | 98.3% | 0.899 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration B (3 draws) | B (16,000, balanced) | validation | 90.7% ± 0.1 | 98.6% | 0.907 | `outputs/stage6/` |
+| 2026-11-18 | Stage 6 | CNN from scratch, configuration A (3 draws) | A (16,000, proportional) | validation | 31.5% ± 1.7 | 57.7% | 0.268 | `outputs/stage6/` |
+| 2026-11-18 | Stage 6 | CNN from scratch, A + prior correction (3 draws) | A (16,000) | validation | 41.7% ± 2.1 | 67.8% | 0.408 | `outputs/stage6/` |
+| 2026-11-18 | Stage 6 | CNN from scratch, configuration B (3 draws) | B (16,000, balanced) | validation | 47.6% ± 0.7 | 72.5% | 0.473 | `outputs/stage6/` |
 
 ---
 
@@ -216,7 +219,26 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 - In one draw (seed 44, 50 per country) the best C was the smallest of the grid (0.001): the grid edge, with little effect on the curve.
 - Chart: `outputs/stage6/learning_curve.png`.
 
-**Baseline CNN (secondary comparison):** pending (DCE job). Seed-42 B run: 47.8%, the same as the stage 4 baseline on the laptop.
+**Balancing, baseline CNN (secondary comparison, validation):** same draws, same configuration as stage 4 (`configs/baseline_cnn.yaml`, 30 epochs), each run uses its sampling seed as training seed; trained on the DCE (RTX 3090, ~15 min per run). Run folders `outputs/runs/2026-11-18_cnn_{a,b}_s{42,43,44}/`. The seed-42 B run gives 47.8%, the same as the stage 4 baseline on the laptop.
+
+| Configuration | Accuracy | Top-3 | Macro-F1 |
+|---|---:|---:|---:|
+| A — proportional | 31.5% ± 1.7 | 57.7% | 0.268 ± 0.025 |
+| A + prior correction | 41.7% ± 2.1 | 67.8% | 0.408 ± 0.022 |
+| B — balanced | **47.6% ± 0.7** | **72.5%** | **0.473 ± 0.007** |
+
+Per country (accuracy, mean over the 3 draws):
+
+| | AR | AU | BR | CA | ES | FR | GB | JP | MX | NZ | PT | RU | TH | TR | US | ZA |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | 5 | 64 | 38 | **0** | 14 | 51 | 36 | 70 | **0** | 7 | **0** | 55 | 40 | 2 | **91** | 29 |
+| A + correction | 27 | 66 | 36 | 36 | 32 | 42 | 39 | 65 | 22 | 42 | 15 | 56 | 56 | 27 | 49 | 58 |
+| B | 49 | 65 | 38 | 45 | 33 | 36 | 46 | 63 | 34 | 62 | 26 | 50 | 63 | 46 | 40 | 67 |
+
+- Same ranking as StreetCLIP (B > A + correction > A, in every draw), but the effect is **about 6 times larger**: A costs **16.1 points**, the prior correction recovers **10.2**, and **5.9** remain.
+- Trained on A, the CNN almost always answers the majority class: the US (42% of the training images) reaches 91%, while Canada, Mexico and Portugal fall to 0% and Argentina, New Zealand and Turkey to 2–7%. The correction removes most of this bias (US 91 → 49%, Canada 0 → 36%).
+- **Interpretation (hypothesis):** the remaining 5.9 points (0.8 for StreetCLIP) come from the features. StreetCLIP's features are fixed and were learned beforehand on many countries, so a rare country only needs enough images for the linear layer. The CNN learns its features from the training set itself, and in A the clues of the rare countries are learned from a few hundred images. No correction of the scores can recover that.
+- The spread between draws is larger in A (± 1.7–2.1) than in B (± 0.7): with a few hundred images per rare country, the draw matters more.
 
 ---
 
@@ -229,7 +251,8 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 
 - **DCE setup (2026-11-18):** environment of 7.5 GB (PyTorch 2.11 for CUDA 12.8); 32,000 images (P1, validation, test) downloaded on the cluster in 9.8 min, 0 failures, all verified; StreetCLIP weights cached. Smoke test (baseline CNN, 2 epochs on P0) on an RTX 3090: 11–13 s per epoch vs 24 s on the laptop, with 6 data loading workers (Linux has no Windows memory limit issue); validation accuracy 13.2% (13.7% on the laptop; small difference from random variation). Whole job: 50 s.
 
-- **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again.
+- **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again; this second job finished without errors in 1 h 14.
+- **Stage 7 queue (2026-11-21):** the ablation job, submitted to the night partition (`gpu_prod_night`), did not start for 3 days: the partition stayed closed (`DOWN`) the whole time, outside its documented schedule (evenings and weekends), with no reason given in the DCE documentation. It was changed to accept either the night or the long GPU partition (`gpu_prod_long`), whichever has a free node first.
 
 ## 4. Points for the final analysis
 

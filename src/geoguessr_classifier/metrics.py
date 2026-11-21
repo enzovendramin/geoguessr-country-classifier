@@ -48,6 +48,20 @@ def per_country_accuracy(logits: np.ndarray, labels: np.ndarray, countries: list
     return pd.DataFrame(rows).sort_values("accuracy", ascending=False)
 
 
+def driving_side_split(logits: np.ndarray, labels: np.ndarray, sides: list[str]) -> dict:
+    """How often the predicted country drives on the same side as the true one, and how the errors
+    split between countries of the same and of the other driving side."""
+    sides = np.asarray(sides)
+    predictions = logits.argmax(axis=1)
+    errors = predictions != labels
+    same_side = sides[predictions] == sides[labels]
+    return {
+        "right_side_share": float(same_side.mean()),
+        "errors_other_side": int((errors & ~same_side).sum()),
+        "errors_same_side": int((errors & same_side).sum()),
+    }
+
+
 def plot_confusion_matrix(logits: np.ndarray, labels: np.ndarray, countries: list[str], path, title: str) -> None:
     """Rows = true country, columns = predicted country; each row sums to 100%."""
     cm = confusion_matrix(labels, logits.argmax(axis=1), labels=range(len(countries)), normalize="true")

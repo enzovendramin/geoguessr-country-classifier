@@ -1,0 +1,27 @@
+# Stage 9 (which clues each model uses): models compared, segmentation model and category groups.
+# Protocol: PROJECT.md section 6.3 (decided 2026-11-21).
+
+# Run folders of the three models (relative to the project root).
+models:
+  cnn: outputs/runs/2026-11-21_cnn_combined_60ep                  # best_model.pt (stage 7, 62.4%)
+  streetclip_frozen: outputs/runs/2026-11-21_probe_streetclip_p2_for_ft  # probe.joblib (P2, 91.4%)
+  streetclip_ft: outputs/runs/2026-11-21_ft_p2_b4_lr3e-5          # best_trainable.pt (stage 8 C, 93.4%; on the DCE)
+
+segmentation:
+  model: facebook/mask2former-swin-large-mapillary-vistas-semantic
+  input_height: 1024     # photos (512 px high) are resized to this height before segmentation
+
+# Groups of Mapillary Vistas classes (names exactly as in the model's id2label). Classes in no group
+# (people, animals, small street objects, traffic lights) form the group "other".
+clue_groups:
+  lane_markings: [Lane Marking - General, Lane Marking - Crosswalk]
+  road: [Road, Sidewalk, Curb, Curb Cut, Bike Lane, Service Lane, Parking, Crosswalk - Plain,
+         Pedestrian Area, Rail Track, Manhole, Pothole, Catch Basin]
+  vegetation_terrain: [Vegetation, Terrain, Mountain, Sand, Snow, Water]
+  sky: [Sky]
+  buildings: [Building, Wall, Fence, Bridge, Tunnel, Barrier, Guard Rail]
+  poles: [Pole, Utility Pole, Street Light]
+  signs: [Traffic Sign (Front), Traffic Sign (Back), Traffic Sign Frame, Billboard, Banner]
+  vehicles: [Car, Truck, Bus, Motorcycle, Bicycle, Caravan, Trailer, Other Vehicle, On Rails,
+             Wheeled Slow, Boat]
+  camera_car: [Ego Vehicle, Car Mount]

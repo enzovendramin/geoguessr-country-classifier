@@ -77,6 +77,7 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | CNN configuration | Every model and training option is in the YAML config (`model.channels`, `model.dropout`, `model.batchnorm`, `training.scheduler`, ...); unknown options are rejected; single options can be changed with `--set` and the full configuration actually used is saved with each run | 2026-11-18 |
 | Stage 8 — approach | Separate fine-tuning script reusing the dataset, metrics and run folders; trainable parameters kept in FP32 with mixed precision (autocast + gradient scaling); start by unfreezing the last vision blocks + classification head, logging which parameters receive gradients; a short run first to check weight updates, memory and checkpoint loading, before comparing configurations | 2026-11-18 |
 | Stage 8 — configurations | P2 (2,000 per country); head started from the linear probe of P2 (LP-FT), compared with that probe (91.4%); batch size 32, 5 epochs, AdamW (head 1e-4), warm-up + cosine, best epoch kept. A: last 4 blocks, backbone learning rate 1e-5; B: last 6 blocks, 1e-5; C: last 4 blocks, 3e-5. 8 blocks left out: they do not fit a 10 GB GPU at batch size 32 (`jobs/stage8_finetune.sbatch`). **Result:** A 93.2%, B 93.4%, C 93.4%, tied (spread 0.25 points, below the 0.3-point standard error of the validation accuracy). **C is the fine-tuned model of stages 9–10:** as fast as A, less memory and a smaller checkpoint than B, highest accuracy; chosen on validation with one seed, so slightly optimistic (`outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/`) | 2026-11-21 |
+| Stage 9 — protocol | Three models (CNN 60 epochs, frozen StreetCLIP + P2 linear classifier, fine-tuned C), validation only. Segmentation with Mask2Former trained on Mapillary Vistas (not SegFormer-Cityscapes); occlusion with grey fill and an area-matched control in random blocks; 9 category groups; probing of climate and land cover against a country-only baseline, not of the driving side; photos from another source optional. Heavy steps on the DCE, analysis on the laptop. Details in §6.3 | 2026-11-21 |
 | Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
 | Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
 
@@ -237,21 +238,27 @@ A single photo may not reveal the language, driving side or hemisphere reliably.
 
 ### 6.3 Clue study plan (stages 9 and 10)
 
-Clue list inspired by player guides (e.g. Plonk It). Main tool: a pretrained **semantic segmentation** model for street scenes (e.g. SegFormer trained on Cityscapes), which labels every pixel (road, building, vegetation, pole, traffic sign, sky, car, ...). **Category occlusion**: replace all pixels of one category and measure the accuracy drop, per model and per country. This gives a causal measure of each clue type, unlike heatmaps.
+Clue list inspired by player guides (e.g. Plonk It). Main tool: a pretrained **semantic segmentation** model for street scenes, which labels every pixel (road, building, vegetation, pole, traffic sign, sky, car, ...): **Mask2Former (Swin-L) trained on Mapillary Vistas** (`facebook/mask2former-swin-large-mapillary-vistas-semantic`, 65 classes; decided 2026-11-21). Vistas photos come from Mapillary, like OSV-5M, and its classes include lane markings, utility poles, traffic signs and the camera car ("Ego Vehicle", "Car Mount"); SegFormer-Cityscapes (first idea) has 19 classes from German cities only, without lane markings or camera car. **Category occlusion**: replace all pixels of one category and measure the accuracy drop, per model and per country. This gives a causal measure of each clue type, unlike heatmaps.
 
 | Clue | Stage 9 — is it used? | Stage 10 — does injecting it help? | Feasibility |
 |---|---|---|---|
-| Language and script | Text regions occluded | OCR + language identification, mainly for ES × PT (the hardest pair) | Conditional: first measure how many ES/PT photos contain readable text (512 px images) |
+| Language and script | Signs and billboards occluded (no text detector in stage 9) | OCR + language identification, mainly for ES × PT (the hardest pair) | Conditional: first measure how many ES/PT photos contain readable text (512 px images) |
 | Driving side | Flip test; probing of embeddings | Oracle input (our country table) | Easy |
 | Road signs | Segmentation category "traffic sign" occluded | — | Via segmentation |
-| Poles and bollards | Category "pole" (bollards partly "pole"/"fence") | — | Poles yes, bollards partial |
+| Poles and bollards | Vistas "Pole", "Utility Pole", "Street Light" (no bollard class) | — | Poles yes, bollards no |
 | Vehicle plates | Too small at 512 px; only indirectly through the "car" category | — | Indirect only |
 | Vegetation and climate | Categories "vegetation", "terrain"; probing for `climate`, `land_cover` | Oracle input; multi-task targets (`climate`, `land_cover`) | Good |
 | Architecture | Category "building" occluded | — | Via segmentation |
 | Sun position | — | — | Out of scope: needs camera heading and time (heading not in OSV-5M); unreliable from one photo |
-| Camera car | Analogue in this dataset: dashcam hood/dashboard. Bottom-band occlusion and "car" category at the bottom | — | Via occlusion and segmentation |
+| Camera car | Analogue in this dataset: dashcam hood/dashboard. Vistas "Ego Vehicle" and "Car Mount" classes occluded | — | Via segmentation |
 
-**Stage 9 — which clues each model uses:** quantitative Grad-CAM comparison (baseline CNN, frozen StreetCLIP, fine-tuned StreetCLIP: share of attention per image region and per segmentation category); category occlusion; flip test; probing of embeddings (driving side, climate, land cover).
+**Stage 9 — which clues each model uses** (protocol decided 2026-11-21). Models: the CNN of stage 7 (one-cycle, no dropout, 60 epochs), frozen StreetCLIP + the linear classifier of P2 (same training images as the fine-tuned model, and its starting point) and fine-tuned StreetCLIP C. All tests on the 8,000 validation images; each model keeps its own preprocessing, and the change (flip, occlusion) is applied to the full photo before it.
+- **9.1 Flip test:** validation photos flipped horizontally; accuracy drop and errors moved to countries with the other driving side, per model. The flip also mirrors text, so the drop is an upper bound on the use of the driving side.
+- **9.2 Segmentation** of the validation photos (once), checked visually on examples; per-country statistics of the categories (e.g. how often the camera car is visible).
+- **9.3 Category occlusion:** 9 groups of Vistas classes — lane markings; road and sidewalk; vegetation and terrain; sky; buildings; poles; signs and billboards; vehicles; camera car. The group's pixels are painted with the dataset mean colour (grey). **Area-matched control:** the same number of pixels is painted in random blocks outside the group; the effect of a group is its accuracy drop minus the control's drop. Results per model and per country.
+- **9.4 Quantitative Grad-CAM:** share of each model's heatmap on each group divided by the group's share of the area (above 1: more attention than its size).
+- **9.5 Probing of embeddings:** a linear classifier predicts `climate` and `land_cover` (OSV-5M columns) from each model's embedding; it must beat a baseline that only uses the country (the most common value of the predicted country). Driving side is not probed: it is a function of the country, and the flip test covers it.
+- Photos from another source: optional, decided at the end.
 
 **Stage 10 — clue injection:**
 - **10a — oracle clues:** true driving side, climate, land cover, etc. concatenated to the classifier input. An upper bound on the possible gain, never a deployable model. Hypothesis: large gain for the baseline CNN, small for StreetCLIP (its remaining confusions are pairs with the same driving side; measured 2026-11-21: the true driving side can fix at most 2.1% of StreetCLIP's predictions, results §2.4).
@@ -329,6 +336,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-21 | Stages 6 and 7 done (results §2.3–2.4). Project reviewed: one week ahead of the calendar. Added before stage 8: closing CNN runs (one-cycle + dropout 0, 30 and 60 epochs; the better one is the CNN of stages 9–10) and the P2 point of the learning curve (the curve was still rising). GPU jobs now accept both GPU partitions. |
 | 2026-11-21 | P2 point: 91.4% (StreetCLIP + linear). Closing CNN runs: 62.4% with one-cycle + dropout 0 for 60 epochs, chosen as the CNN of stages 9–10. DCE `sh` nodes found to be partly RTX 3080 10 GB (stages 6–7 ran on them): stage 8 must fit in 10 GB. |
 | 2026-11-21 | Stage 8 done: StreetCLIP fine-tuned on P2 with the head started from the linear classifier; A (4 blocks, 1e-5) 93.2%, B (6 blocks, 1e-5) 93.4%, C (4 blocks, 3e-5) 93.4%, tied; C chosen as the fine-tuned model of stages 9–10. Largest gains on ES (+8), PT (+6) and AR (+5). Checkpoints stay on the DCE. |
+| 2026-11-21 | Stage 9 protocol fixed (§6.3): Mask2Former-Vistas segmentation instead of SegFormer-Cityscapes, grey occlusion with an area-matched control, 9 category groups, probing of climate and land cover only, photos from another source optional. |
 
 ---
 

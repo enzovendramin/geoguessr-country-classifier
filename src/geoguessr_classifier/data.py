@@ -13,9 +13,14 @@ IMAGENET_STD = [0.229, 0.224, 0.225]
 
 
 class ManifestDataset(Dataset):
-    """Images listed in a manifest CSV, with the country turned into a class index."""
+    """Images listed in a manifest CSV, with the country turned into a class index.
 
-    def __init__(self, manifest_csv, images_dir, countries: list[str], transform, decode_height: int | None = None):
+    modify: optional function (PIL image, image id) -> PIL image, applied to the photo before the
+    transform (stage 9 tests such as horizontal flips or occlusion).
+    """
+
+    def __init__(self, manifest_csv, images_dir, countries: list[str], transform, decode_height: int | None = None,
+                 modify=None):
         df = pd.read_csv(manifest_csv, usecols=["id", "country"], dtype=str, keep_default_na=False)
         class_index = {code: i for i, code in enumerate(countries)}
         self.ids = df["id"].tolist()
@@ -23,6 +28,7 @@ class ManifestDataset(Dataset):
         self.images_dir = images_dir
         self.transform = transform
         self.decode_height = decode_height
+        self.modify = modify
 
     def __len__(self) -> int:
         return len(self.ids)
@@ -35,6 +41,8 @@ class ManifestDataset(Dataset):
                 scale = self.decode_height / image.height
                 image.draft("RGB", (round(image.width * scale), self.decode_height))
             image = image.convert("RGB")
+        if self.modify is not None:
+            image = self.modify(image, self.ids[i])
         return self.transform(image), self.labels[i]
 
 

@@ -363,6 +363,16 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - **Choice: configuration C is the fine-tuned model of stages 9–10** (decided 2026-11-21). Since the three are tied, the criterion is cost: C trains as fast as A and needs less memory and a smaller checkpoint than B (205 vs 293 MB), and it has the highest accuracy. It was chosen on validation with one seed, so its validation accuracy is slightly optimistic. The trained parameters (`best_trainable.pt`) stay on the DCE; the laptop copies hold everything else.
 - Speed: ~8.5 min per P2 epoch with 4 blocks, ~9.4 min with 6 blocks (training and validation together; ~75 training images/s with 4 blocks, as in the check run).
 
+### 2.6 Stage 9 — Which clues each model uses (in progress)
+
+**Code (2026-11-21; protocol in PROJECT.md §6.3):** `configs/clue_study.yaml` (run folders of the three models, segmentation model, the 9 clue groups), `src/geoguessr_classifier/clue_models.py` (the three models behind one interface, each with its own preprocessing; the frozen StreetCLIP is the stage 8 model with the P2 linear classifier folded into its head), `scripts/flip_test.py` (9.1), `scripts/segment_images.py` (9.2), `scripts/extract_embeddings.py` extended to the CNN (256 numbers after pooling) and the fine-tuned StreetCLIP (768), job `stage9_flip_segment.sbatch`.
+
+**Laptop checks:**
+- **Loading:** the CNN embeddings of validation followed by its final layer give 62.39%, its recorded accuracy. The fine-tuned loading path was checked with a checkpoint holding the *untrained* weights (pretrained blocks + head folded from the linear classifier): it reproduces the frozen model exactly (maximum logit difference 0.0 on 16 photos). The real C checkpoint is only on the DCE.
+- **Flip test, quick run** (first 20 photos of each country, 320 photos; not a result, the whole set runs on the DCE): CNN 60.3% → 46.3% on flipped photos, errors to the other driving side 46 → 104, 43% of predictions changed; frozen StreetCLIP 89.7% → 88.7%, errors to the other side 7 → 5, 2.5% of predictions changed.
+- **Segmentation** (Mask2Former Swin-L, Mapillary Vistas; first 2 photos of each country). The model's image processor squashes photos into 384 × 384 squares, so the script resizes them itself with the aspect ratio kept. Input height 1024 vs 512 (photos are 512 px high): 95.3% of pixels get the same class (lowest photo 80.4%); thin objects benefit from 1024 (signs found in 6 vs 4 of the 32 photos), so **1024 is used**. 0.7 photos/s at batch size 1 on the laptop GPU, 3.9 GB of GPU memory (1.6 photos/s and 2.4 GB at 512). Visual check of 16 photos: roads, lane markings (white and yellow), poles, fences, sky and the camera car's hood are well delimited; one error: a dark dashboard seen through the windscreen is labelled as a vehicle instead of the camera car, so the camera car group misses part of the dashboards (limitation to keep in mind in 9.3). In these 32 photos the camera car is visible in 21 and covers 8.3% of the square the StreetCLIP models see on average.
+- License: the model card gives "other"; the Mapillary Vistas training data are for non-commercial research use (CC BY-NC-SA), which a course project respects.
+
 ---
 
 ## 3. Technical notes

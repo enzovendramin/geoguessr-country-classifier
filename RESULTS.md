@@ -21,6 +21,7 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-18 | Stage 6 | CNN from scratch, configuration A (3 draws) | A (16,000, proportional) | validation | 31.5% ± 1.7 | 57.7% | 0.268 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | CNN from scratch, A + prior correction (3 draws) | A (16,000) | validation | 41.7% ± 2.1 | 67.8% | 0.408 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | CNN from scratch, configuration B (3 draws) | B (16,000, balanced) | validation | 47.6% ± 0.7 | 72.5% | 0.473 | `outputs/stage6/` |
+| 2026-11-21 | Stage 7 | CNN from scratch, best single change: one-cycle schedule (other 12 ablations in §2.4) | P1 (16,000), 30 epochs | validation | 58.0% | 80.4% | 0.579 | `outputs/runs/2026-11-21_abl_sched_one_cycle/` |
 
 ---
 
@@ -240,6 +241,51 @@ Per country (accuracy, mean over the 3 draws):
 - **Interpretation (hypothesis):** the remaining 5.9 points (0.8 for StreetCLIP) come from the features. StreetCLIP's features are fixed and were learned beforehand on many countries, so a rare country only needs enough images for the linear layer. The CNN learns its features from the training set itself, and in A the clues of the rare countries are learned from a few hundred images. No correction of the scores can recover that.
 - The spread between draws is larger in A (± 1.7–2.1) than in B (± 0.7): with a few hundred images per rare country, the draw matters more.
 
+### 2.4 Stage 7 — CNN ablation study (2026-11-21)
+
+**Setup** (list fixed in PROJECT.md §2): one change at a time with respect to the baseline (`configs/baseline_cnn.yaml`), all on P1 with training seed 42, 30 epochs, one run each, on the DCE (RTX 3090). The reference is the stage 6 run `cnn_b_s42` (same images, same seed). **Random variation:** the 3 B runs of stage 6 differ by ± 0.7 points (standard deviation), so differences below ~1.5 points are not conclusive. Run folders `outputs/runs/2026-11-21_abl_*/`.
+
+| Change (one at a time) | Accuracy | Difference | Top-3 | Macro-F1 | Best epoch | Training accuracy |
+|---|---:|---:|---:|---:|---:|---:|
+| **Learning rate schedule: one-cycle** (was cosine) | **58.0%** | **+10.2** | **80.4%** | **0.579** | 30 | 65.3% |
+| Learning rate 0.0003 (was 0.001) | 52.7% | +4.9 | 76.4% | 0.525 | 30 | 54.5% |
+| Dropout 0 (was 0.3) | 50.9% | +3.1 | 74.8% | 0.506 | 30 | 55.4% |
+| 5 convolutional blocks (4.72 M parameters) | 50.6% | +2.8 | 74.8% | 0.505 | 29 | 54.9% |
+| No colour jitter | 49.7% | +1.9 | 74.0% | 0.494 | 29 | 52.1% |
+| Batch size 128 (was 64) | 49.7% | +1.9 | 74.0% | 0.495 | 29 | 50.8% |
+| Learning rate 0.003 | 48.0% | +0.2 | 72.6% | 0.477 | 29 | 48.5% |
+| *Reference (`cnn_b_s42`)* | *47.8%* | — | *73.1%* | *0.474* | *28* | *47.1%* |
+| Constant learning rate | 46.6% | −1.2 | 71.4% | 0.464 | 28 | 49.8% |
+| Batch size 32 | 46.1% | −1.7 | 71.1% | 0.456 | 29 | 44.9% |
+| Dropout 0.5 | 44.8% | −3.0 | 70.5% | 0.442 | 29 | 42.6% |
+| Horizontal flip | 42.6% | −5.2 | 67.4% | 0.419 | 30 | 43.3% |
+| 3 convolutional blocks (0.29 M parameters) | 39.1% | −8.7 | 63.8% | 0.376 | 30 | 36.7% |
+| No BatchNorm | 9.2% | −38.6 | 23.9% | 0.058 | 30 | 8.3% |
+
+*Training accuracy* is measured during the best epoch, with dropout and augmentation active, so it underestimates the accuracy of the final weights on the training images.
+
+- **The baseline underfits.** Its training accuracy (47%) is the same as on validation and the best epoch is almost always one of the last ones: the model was still improving when training stopped. Consistently, every change that **reduces regularization or speeds up learning helps** (no dropout, more capacity, larger batch, lower noise from colour jitter, one-cycle), and every change that **adds regularization hurts** (dropout 0.5, batch size 32, flip, fewer blocks). Only the one-cycle run starts to show a gap between training and validation (65 vs 58%).
+- **One-cycle schedule (+10.2 points)**, the largest effect: the learning rate starts at 1/25 of its maximum, rises to 0.001 during the first 30% of the steps, then decays to almost zero (Smith & Topin, 2019); it also varies Adam's β1 between 0.85 and 0.95. The average learning rate is about the same as with the cosine schedule, so the gain comes from its shape; which part matters (the warm-up or the β1 cycle) was not tested.
+- **Learning rate:** 0.0003 is better than 0.001 (+4.9), while 0.003 gives the same as 0.001. **Hypothesis:** together with the one-cycle result (which starts at 0.00004), this suggests that 0.001 is too high at the very start of training; not tested directly.
+- **Depth:** 3 blocks (0.29 M parameters) lose 8.7 points, 5 blocks (4.72 M) gain 2.8. This ablation also changes the number of parameters (×0.25 and ×4), so it measures depth and size together.
+- **No BatchNorm: training failed.** The loss stayed at ln 16 ≈ 2.773 (a uniform guess among the 16 countries) for 25 epochs and only started to move at the end, when the cosine schedule had brought the learning rate close to zero. So this run does not measure how much BatchNorm helps a working network: it shows that, without it, this architecture does not train at a learning rate of 0.001 (a negative result; a lower learning rate was not tested).
+- **No colour jitter:** +1.9 points (borderline) and epochs 22% faster (22.6 vs 29 s): the jitter is computed on the CPU and was the slowest part of the data loading.
+
+**Horizontal flip and the driving-side clue.** The flip mirrors left-hand traffic into right-hand traffic, so it was expected to remove the driving-side clue, but it also acts as a regularizer, which alone hurts this underfitting model. To separate the two effects, the validation errors were split by driving side (our table in `configs/countries.yaml`: 6 left-hand and 10 right-hand countries):
+
+| Model | Accuracy | Predicted country with the right driving side | Errors to the other driving side | Errors to the same driving side |
+|---|---:|---:|---:|---:|
+| CNN reference (3 seeds) | 46.8–48.2% | 80.7–81.5% | 1,483–1,543 | 2,648–2,713 |
+| CNN, dropout 0.5 | 44.8% | 79.8% | 1,617 | 2,799 |
+| **CNN, horizontal flip** | 42.6% | **72.7%** | **2,184** | 2,408 |
+| CNN, one-cycle | 58.0% | 85.8% | 1,138 | 2,224 |
+| StreetCLIP + linear (B, seed 42) | 90.7% | 97.9% | 167 | 573 |
+
+(A random guess would give the right driving side 53% of the time.)
+
+- Dropout 0.5 loses almost as much accuracy as the flip, with the **same split of errors** as the reference. The flip instead increases errors to the other driving side by **45%** (≈ 2,180 vs ≈ 1,520), while errors to the same driving side **decrease**. So the loss comes from the driving-side clue, not from regularization: **the CNN uses the driving side** (or something tied to it, such as the side of the road the camera sees). This is a first stage 9 result; the test-time flip test (flipping only the validation images) is still to do.
+- **StreetCLIP has almost solved the driving side:** only 167 of its 8,000 predictions (2.1%) are on the wrong side, and 77% of its errors stay within the same driving side (ES×PT, US×CA, AU×NZ). Consequence for stage 10a: giving StreetCLIP the true driving side as an oracle clue can add **at most 2.1 points**; the clues that could still help are those that separate countries with the same driving side (climate, vegetation, language).
+
 ---
 
 ## 3. Technical notes
@@ -256,7 +302,7 @@ Per country (accuracy, mean over the 3 draws):
 
 ## 4. Points for the final analysis
 
-- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut.
+- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do.
 - Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions).
 - Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
 - Follow Portugal and the ES/PT/FR/TR group in the next models.

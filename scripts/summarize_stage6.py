@@ -11,6 +11,9 @@ Outputs in outputs/stage6/:
   learning_curve.csv       StreetCLIP + linear probe: images per country -> mean and std accuracy
   learning_curve.png       the same as a chart, with the zero-shot accuracy as the 0-image reference
 
+The larger nested phases (P2 = train_p2, 2,000 images per country, ...) extend the learning curve as
+a single draw: they are built from the seed-42 queue, so they contain the seed-42 B draw (= P1).
+
 Usage:  python scripts/summarize_stage6.py
 """
 
@@ -27,6 +30,7 @@ import yaml
 from geoguessr_classifier.config import project_path
 
 DRAW = re.compile(r"^train_(?P<config>[ab])_s(?P<seed>\d+)$")
+PHASES = {"train_p2": 2000, "train_p3": 5000, "train_p4": 10000}  # balanced, split seed 42
 METRICS = ["accuracy", "top3_accuracy", "macro_f1"]
 
 
@@ -37,10 +41,16 @@ def collect_runs() -> pd.DataFrame:
         if not (cfg_path.exists() and metrics_path.exists()):
             continue
         cfg = yaml.safe_load(open(cfg_path, encoding="utf-8"))
-        match = DRAW.match(str(cfg.get("train_manifest", "")))
+        manifest = str(cfg.get("train_manifest", ""))
+        is_cnn = isinstance(cfg["model"], dict)
+        if manifest in PHASES and not is_cnn:
+            metrics = json.load(open(metrics_path))
+            rows.append({"run": run_dir.name, "model": cfg["model"], "seed": 42, "config": "B",
+                         "per_country": PHASES[manifest], **{m: metrics[m] for m in METRICS}})
+            continue
+        match = DRAW.match(manifest)
         if not match:
             continue
-        is_cnn = isinstance(cfg["model"], dict)
         if is_cnn and cfg.get("overrides"):
             continue  # stage 7 ablations are not part of stage 6
         metrics = json.load(open(metrics_path))
@@ -102,7 +112,9 @@ def main() -> None:
 
     fig, ax = plt.subplots(figsize=(6, 4))
     for model, g in curve.groupby("model"):
-        ax.errorbar(g["per_country"], g["accuracy_mean"], yerr=g["accuracy_std"], marker="o", capsize=3, label=model)
+        # A size with a single draw has no standard deviation: drawn without an error bar.
+        ax.errorbar(g["per_country"], g["accuracy_mean"], yerr=g["accuracy_std"].fillna(0), marker="o",
+                    capsize=3, label=model)
     zero_shot = sorted(project_path("outputs/runs").glob("*zero_shot_streetclip*/metrics_val.json"))
     if zero_shot:
         acc = json.load(open(zero_shot[-1]))["accuracy"]
@@ -110,7 +122,7 @@ def main() -> None:
     ax.set_xscale("log")
     ax.set_xlabel("training images per country (log scale)")
     ax.set_ylabel("validation accuracy")
-    ax.set_title("Learning curve (mean +/- std over 3 draws)")
+    ax.set_title("Learning curve (mean +/- std over the draws)")
     ax.legend()
     fig.tight_layout()
     fig.savefig(out_dir / "learning_curve.png", dpi=120)

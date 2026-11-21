@@ -24,6 +24,9 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-21 | Stage 7 | CNN from scratch, best single change: one-cycle schedule (other 12 ablations in §2.4) | P1 (16,000), 30 epochs | validation | 58.0% | 80.4% | 0.579 | `outputs/runs/2026-11-21_abl_sched_one_cycle/` |
 | 2026-11-21 | Stage 7 ★ | **CNN from scratch, one-cycle + dropout 0** (CNN of stages 9–10) | P1 (16,000), 60 epochs | validation | **62.4%** | **83.0%** | **0.624** | `outputs/runs/2026-11-21_cnn_combined_60ep/` |
 | 2026-11-21 | Stage 6 | StreetCLIP + linear (C = 0.01), learning curve point | P2 (32,000) | validation | 91.4% | 98.9% | 0.914 | `outputs/runs/2026-11-21_probe_streetclip_dce_p2/` |
+| 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 4 blocks, learning rate 1e-5 (A) | P2 (32,000), 5 epochs | validation | 93.2% | 99.1% | 0.932 | `outputs/runs/2026-11-21_ft_p2_b4_lr1e-5/` |
+| 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 6 blocks, learning rate 1e-5 (B) | P2 (32,000), 5 epochs | validation | 93.4% | 99.1% | 0.934 | `outputs/runs/2026-11-21_ft_p2_b6_lr1e-5/` |
+| 2026-11-21 | Stage 8 ★ | **StreetCLIP fine-tuned, last 4 blocks, learning rate 3e-5 (C)**, fine-tuned model of stages 9–10 | P2 (32,000), 5 epochs | validation | **93.4%** | **99.1%** | **0.934** | `outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/` |
 
 ---
 
@@ -302,7 +305,7 @@ Per country (accuracy, mean over the 3 draws):
 - Per country (60 epochs): TH, JP, ZA 75–76% at the top; ES 45% and PT 49% at the bottom, the same order as the baseline. The driving side is predicted correctly 87.4% of the time (1,008 errors to the other driving side, 2,002 within the same side).
 - **The 60-epoch run (62.4%) is the CNN used in stages 9–10** (rule fixed beforehand: the better closing run). It was chosen on validation with one seed, so its validation accuracy is slightly optimistic.
 
-### 2.5 Stage 8 — StreetCLIP fine-tuning (in progress)
+### 2.5 Stage 8 — StreetCLIP fine-tuning (2026-11-21)
 
 **Code (2026-11-21):** `scripts/finetune_streetclip.py`, model in `src/geoguessr_classifier/finetune.py`, options in `configs/finetune_streetclip.yaml`. Only the StreetCLIP image tower is loaded, in FP32; the last `unfreeze_blocks` of its 24 transformer blocks, the final layer norm, the projection and the classification head are trained, with mixed precision. The frozen blocks run without a backpropagation graph. The head can start from the trained linear classifier (StandardScaler + logistic regression folded into one linear layer). Only the trained parameters are saved.
 
@@ -320,6 +323,45 @@ Per country (accuracy, mean over the 3 draws):
 - all 69 trainable tensors receive a gradient; the frozen block is unchanged; the checkpoint round trip is exact;
 - accuracy on the first 512 validation images: 90.0% before, 93.0% after 30 steps (a first sign, within the ±2.6-point margin).
 - Memory model from the two check runs (peak = fixed part + batch size × per-image part): about 1.8 GB fixed and 0.13 GB per image with 4 blocks, i.e. ~0.03 GB per image per unfrozen block. Estimates at batch size 32: 6 blocks ≈ 8.3 GB (fits), 8 blocks ≈ 10.7 GB (does not fit a 10 GB card without a smaller batch or recomputing activations).
+
+**Fine-tuning on P2** (job `stage8_finetune.sbatch`, RTX 3080 10 GB on sh18, whole job 2 h 22; P2 = 2,000 images per country; batch size 32, 5 epochs, warmup + cosine learning rate, head learning rate 1e-4, random 336 px crop; head started from the linear classifier of P2, retrained on the cluster: C = 0.01, 91.4%; best epoch kept):
+
+| Configuration | Unfrozen blocks | Backbone learning rate | Trained parameters | Accuracy | Top-3 | Macro-F1 | Best epoch | Time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Linear classifier (starting point) | 0 | — | 12 k | 91.4% | 98.9% | 0.914 | — | seconds |
+| A | 4 | 1e-5 | 51.2 M | 93.2% | 99.1% | 0.932 | 5 | 45 min |
+| B | 6 | 1e-5 | 76.4 M | 93.4% | 99.1% | 0.934 | 5 | 50 min |
+| C ★ | 4 | 3e-5 | 51.2 M | **93.4%** | **99.1%** | **0.934** | 5 | 45 min |
+
+Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classifier):
+
+| Configuration | 0 | 1 | 2 | 3 | 4 | 5 | Training accuracy, epoch 5 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 91.4 | 91.0 | 91.2 | 92.4 | 93.0 | 93.2 | 99.5 |
+| B | 91.4 | 90.4 | 90.4 | 92.5 | 93.3 | 93.4 | 99.7 |
+| C | 91.4 | 89.0 | 90.0 | 91.6 | 93.1 | 93.4 | 99.7 |
+
+- **Fine-tuning adds about 2 points over the linear classifier on the same images** (+1.7 to +2.0). Before training, all three runs give the accuracy of the linear classifier (91.41% vs 91.39% for scikit-learn: 2 images out of 8,000 change with the folded head and mixed precision), which confirms the head initialization on the cluster.
+- **The three configurations are tied:** the spread (0.25 points) is below the standard error of one accuracy measured on 8,000 images at 93% (about 0.3 points; one training seed each). In this range, neither the number of unfrozen blocks (4 vs 6) nor the backbone learning rate (1e-5 vs 3e-5) matters; what matters is adapting the encoder at all.
+- **Fine-tuning on 2,000 images per country reaches what the linear classifier would need about 5× more images for:** the learning curve extrapolates the linear classifier to ≈ 93% at 10,000 images per country (P4, §2.3; hypothesis, the point was not measured).
+- **The best epoch is always the last one,** with validation accuracy still rising, while training accuracy reaches 99.5–99.7%: the model almost memorizes its 32,000 training images and still improves on validation as the learning rate decays. More epochs or more data (P3) might add a little (hypothesis, not tested).
+- **Dip at the start:** the validation loss rises at epoch 2 in all three runs (learning rate near its maximum); B and C even fall below the starting point (C: 89.0% after epoch 1) before recovering as the cosine schedule lowers the learning rate. The higher learning rate (C) gives the deepest dip.
+- **Per country, the gain comes from the hard countries.** Accuracy (%), the linear classifier vs A / B / C:
+
+| Country | Linear classifier | A | B | C | Mean gain |
+|---|---:|---:|---:|---:|---:|
+| ES | 74.0 | 81.6 | 81.8 | 83.2 | **+8.2** |
+| PT | 81.8 | 87.8 | 86.4 | 88.0 | **+5.6** |
+| AR | 89.0 | 93.0 | 94.6 | 95.0 | **+5.2** |
+| CA | 91.2 | 94.0 | 95.0 | 94.8 | +3.4 |
+| MX | 89.6 | 92.4 | 92.8 | 92.6 | +3.0 |
+| US | 90.8 | 91.2 | 91.2 | 89.6 | ≈ 0 |
+| FR | 89.6 | 89.6 | 89.2 | 90.0 | ≈ 0 |
+
+  The ES, PT and AR gains repeat in all three runs and are well above the standard error of 500 images per country (about 1.6 points at 85%); the countries already above 96% (TH, AU, ZA, JP, GB) stay where they were.
+- **Errors, linear classifier vs C (paired, same 8,000 images):** 689 → 527 errors (−24%); C corrects 310 errors of the linear classifier but makes 148 new ones, so fine-tuning changes many predictions, not only the hard ones. The Spain–Portugal confusion falls from 113 to 71 images (both directions); Canada → US falls from 32 to 17, but US → Canada rises from 23 to 33. Spain–France (54 → 50) and Spain–Turkey (41 → 43) do not change: they remain the main confusions with Spain–Portugal.
+- **Choice: configuration C is the fine-tuned model of stages 9–10** (decided 2026-11-21). Since the three are tied, the criterion is cost: C trains as fast as A and needs less memory and a smaller checkpoint than B (205 vs 293 MB), and it has the highest accuracy. It was chosen on validation with one seed, so its validation accuracy is slightly optimistic. The trained parameters (`best_trainable.pt`) stay on the DCE; the laptop copies hold everything else.
+- Speed: ~8.5 min per P2 epoch with 4 blocks, ~9.4 min with 6 blocks (training and validation together; ~75 training images/s with 4 blocks, as in the check run).
 
 ---
 
@@ -341,5 +383,5 @@ Per country (accuracy, mean over the 3 draws):
 - Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do.
 - Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions).
 - Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
-- Follow Portugal and the ES/PT/FR/TR group in the next models.
+- Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change.
 - The baseline underfits: note that it was not optimized on purpose, being only the educational baseline.

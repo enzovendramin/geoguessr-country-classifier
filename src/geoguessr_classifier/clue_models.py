@@ -25,7 +25,8 @@ from torchvision.transforms import v2
 from geoguessr_classifier.config import load_config, load_country_codes, project_path
 from geoguessr_classifier.data import build_transforms
 from geoguessr_classifier.encoders import preprocessing
-from geoguessr_classifier.finetune import build_streetclip_classifier
+from geoguessr_classifier.finetune import _run_block, build_streetclip_classifier
+from geoguessr_classifier.gradcam import GradCAM, ViTGradCAM
 from geoguessr_classifier.models import build_model
 
 MODEL_NAMES = ("cnn", "streetclip_frozen", "streetclip_ft")
@@ -39,6 +40,7 @@ class ClueModel:
     transform: v2.Compose                  # full PIL photo -> model input
     decode_height: int                     # JPEG draft decoding height (see data.ManifestDataset)
     batch_size: int
+    view_fraction: float                   # side of the centred square the model sees / photo height
 
     @torch.no_grad()
     def logits(self, images: torch.Tensor) -> torch.Tensor:
@@ -67,7 +69,8 @@ def load_clue_model(name: str, device) -> ClueModel:
         model.eval()
         return ClueModel(name, model, lambda x: model.pool(model.features(x)).flatten(1),
                          build_transforms(cfg["image"], cfg["augmentation"], train=False),
-                         cfg["image"]["resize_height"], batch_size=128)
+                         cfg["image"]["resize_height"], batch_size=128,
+                         view_fraction=cfg["image"]["crop_size"] / cfg["image"]["resize_height"])
 
     if name == "streetclip_frozen":
         model = build_streetclip_classifier(n_classes, unfreeze_blocks=0)
@@ -81,8 +84,38 @@ def load_clue_model(name: str, device) -> ClueModel:
     else:
         raise ValueError(f"unknown model: {name} (expected one of {MODEL_NAMES})")
     model = model.to(device).eval()
-    transform, resize, _ = preprocessing("streetclip")  # resize 336 (bicubic), centred crop 336, CLIP normalisation
-    return ClueModel(name, model, model.embed, transform, resize, batch_size=64)
+    transform, resize, crop = preprocessing("streetclip")  # resize 336 (bicubic), centred crop 336, CLIP normalisation
+    return ClueModel(name, model, model.embed, transform, resize, batch_size=64, view_fraction=crop / resize)
+
+
+class _ViTCamAdapter(nn.Module):
+    """The two methods ViTGradCAM needs, for a StreetCLIPClassifier: the tokens entering the last
+    transformer block, and the rest of the model from there (last block, layer norm, projection, head)."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    @torch.no_grad()
+    def tokens(self, images):
+        m = self.model
+        hidden = m.vision.pre_layrnorm(m.vision.embeddings(images))
+        for layer in m.layers[:-1]:
+            hidden = _run_block(layer, hidden)
+        return hidden
+
+    def head(self, tokens):
+        m = self.model
+        hidden = _run_block(m.layers[-1], tokens)
+        return m.head(m.projection(m.vision.post_layernorm(hidden[:, 0])))
+
+
+def build_gradcam(clue_model: ClueModel):
+    """Grad-CAM of a clue model: callable on a batch -> (heatmaps B x h x w in [0, 1], logits).
+    CNN: last convolutional block (14 x 14). StreetCLIP: patch tokens entering the last block (24 x 24)."""
+    if clue_model.name == "cnn":
+        return GradCAM(clue_model.model, clue_model.model.features[-1])
+    return ViTGradCAM(_ViTCamAdapter(clue_model.model), grid=336 // 14)
 
 
 def driving_sides() -> list[str]:

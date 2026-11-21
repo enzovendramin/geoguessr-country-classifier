@@ -39,6 +39,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision.transforms import v2
 
 from geoguessr_classifier.config import load_config, project_path
+from geoguessr_classifier.occlusion import group_index
 
 # Colours of the clue groups in examples.png (validated categorical palette; camera car in near-black).
 GROUP_COLOURS = {"lane_markings": "#eda100", "road": "#6250d6", "vegetation_terrain": "#008300", "sky": "#2a78d6",
@@ -87,19 +88,6 @@ def segment(model, images, height: int, width: int) -> np.ndarray:
     scores = torch.einsum("bqc,bqhw->bchw", classes, masks)
     scores = F.interpolate(scores, size=(height, width), mode="bilinear", align_corners=False)
     return scores.argmax(1).to(torch.uint8).cpu().numpy()
-
-
-def group_index(id2label: dict, groups: dict) -> tuple[list[str], np.ndarray]:
-    """Group names (configured groups + "other") and the group of each class."""
-    names = list(groups) + ["other"]
-    label_to_class = {label: int(k) for k, label in id2label.items()}
-    of_class = np.full(len(id2label), len(groups), dtype=np.int64)
-    for g, labels in enumerate(groups.values()):
-        for label in labels:
-            if label not in label_to_class:
-                raise ValueError(f"class {label!r} is not a class of the segmentation model")
-            of_class[label_to_class[label]] = g
-    return names, of_class
 
 
 def central_fractions(mask: np.ndarray, n_classes: int) -> np.ndarray:

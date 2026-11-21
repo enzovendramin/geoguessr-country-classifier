@@ -28,6 +28,7 @@ srun -p cpu_inter -t 01:00:00 python scripts/download_images.py train_p1 val tes
 | `stage7_combined.sbatch` | Stage 7: closing CNN runs, one-cycle + no dropout, 30 and 60 epochs | `gpu_prod_long` or `gpu_prod_night` | 2 h |
 | `stage6_p2_download.sbatch` | Learning curve extension: download and verify the P2 images (2,000 per country) | `cpu_prod` | 1 h |
 | `stage6_p2_embeddings.sbatch` | Learning curve extension: StreetCLIP embeddings of P2. After the P2 download job | `gpu_prod_long` or `gpu_prod_night` | 1 h |
+| `stage8_check.sbatch` | Stage 8: short fine-tuning check (30 steps, batch 32, last 4 blocks): memory, speed, gradients, checkpoint | `gpu_prod_long` or `gpu_prod_night` | 45 min |
 
 A job can wait for another one: `sbatch --dependency=afterok:<jobid> jobs/stage6_gpu.sbatch` starts only if the download job ended without error.
 
@@ -46,6 +47,6 @@ cat logs/geo-smoke-<jobid>.out   # output
 
 - Jobs submitted with `sbatch` keep running when the SSH connection closes or the laptop is off; an interactive `srun` stops with the connection.
 - Each job gets a whole node (8 CPUs on the `sh` nodes), hence `--workers 6` for data loading. `gpu_prod_night` only runs jobs in the evening and at weekends (during the day it is `down`: jobs can be submitted and wait in the queue).
-- GPU nodes: `sh` RTX 3090 24 GB (`gpu_prod_long`, up to 48 h), `dani` RTX 5080 16 GB and `tx` RTX 2080 Ti 11 GB (`gpu_prod_night`, evenings and weekends, up to 12 h). Interactive tests: `gpu_inter` (2 h).
+- GPU nodes: `sh` RTX 3080 10 GB or RTX 3090 24 GB depending on the node, not selectable by type (`gpu_prod_long`, up to 48 h), `dani` RTX 5080 16 GB and `tx` RTX 2080 Ti 11 GB (`gpu_prod_night`, evenings and weekends, up to 12 h). Interactive tests: `gpu_inter` (2 h).
 - Do not run computations on the gateway; use `srun` or `sbatch`.
 - Keep the home directory well below 100 GB; the Hugging Face cache (`~/.cache/huggingface`) can be deleted and downloaded again.

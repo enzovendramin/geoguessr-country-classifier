@@ -1,6 +1,6 @@
 #!/bin/bash
-# Stage 6, learning curve extension (GPU): StreetCLIP embeddings of P2 (32,000 images, ~6 min on
-# an RTX 3090). Needs stage6_p2_download.sbatch to have finished. The linear probe runs afterwards
+# Stage 6, learning curve extension (GPU): StreetCLIP embeddings of P2 (32,000 images, ~5 min on
+# an RTX 3080). Needs stage6_p2_download.sbatch to have finished. The linear probe runs afterwards
 # on the laptop, from the copied embeddings (outputs/embeddings/streetclip/train_p2.npz).
 # Submit from the repository root:  sbatch --dependency=afterok:<download job id> jobs/stage6_p2_embeddings.sbatch
 

@@ -22,6 +22,8 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-18 | Stage 6 | CNN from scratch, A + prior correction (3 draws) | A (16,000) | validation | 41.7% ± 2.1 | 67.8% | 0.408 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | CNN from scratch, configuration B (3 draws) | B (16,000, balanced) | validation | 47.6% ± 0.7 | 72.5% | 0.473 | `outputs/stage6/` |
 | 2026-11-21 | Stage 7 | CNN from scratch, best single change: one-cycle schedule (other 12 ablations in §2.4) | P1 (16,000), 30 epochs | validation | 58.0% | 80.4% | 0.579 | `outputs/runs/2026-11-21_abl_sched_one_cycle/` |
+| 2026-11-21 | Stage 7 ★ | **CNN from scratch, one-cycle + dropout 0** (CNN of stages 9–10) | P1 (16,000), 60 epochs | validation | **62.4%** | **83.0%** | **0.624** | `outputs/runs/2026-11-21_cnn_combined_60ep/` |
+| 2026-11-21 | Stage 6 | StreetCLIP + linear (C = 0.01), learning curve point | P2 (32,000) | validation | 91.4% | 98.9% | 0.914 | `outputs/runs/2026-11-21_probe_streetclip_dce_p2/` |
 
 ---
 
@@ -185,7 +187,7 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 
 ### 2.3 Stage 6 — Balancing experiment and learning curve (2026-11-18)
 
-**Setup** (protocol in PROJECT.md §2 and §4): 3 training draws per configuration (sampling seeds 42, 43, 44; seed 42 = the original P1 and `train_exp_a`), validation fixed. StreetCLIP embeddings of all draws extracted on the DCE (RTX 3090, ~103 images/s; the seed-42 B draw gives exactly the stage 5 result, 90.7%). Linear classifier as in stage 5, C chosen on validation for every run. Mean ± standard deviation over the 3 draws. Run folders `outputs/runs/2026-11-18_probe_streetclip_dce_*`, summary in `outputs/stage6/`.
+**Setup** (protocol in PROJECT.md §2 and §4): 3 training draws per configuration (sampling seeds 42, 43, 44; seed 42 = the original P1 and `train_exp_a`), validation fixed. StreetCLIP embeddings of all draws extracted on the DCE (RTX 3080 10 GB, ~103 images/s; the seed-42 B draw gives exactly the stage 5 result, 90.7%). Linear classifier as in stage 5, C chosen on validation for every run. Mean ± standard deviation over the 3 draws. Run folders `outputs/runs/2026-11-18_probe_streetclip_dce_*`, summary in `outputs/stage6/`.
 
 **Balancing, StreetCLIP + linear classifier (validation):**
 
@@ -211,16 +213,17 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 
 **Learning curve, StreetCLIP + linear classifier (balanced B draws, nested 10 ⊂ 50 ⊂ 200 ⊂ 1,000 images per country):**
 
-| Images per country | 0 (zero-shot) | 10 | 50 | 200 | 1,000 |
-|---|---:|---:|---:|---:|---:|
-| Validation accuracy | 84.3% | 82.0% ± 1.7 | 87.3% ± 0.3 | 89.1% ± 0.1 | 90.7% ± 0.1 |
+| Images per country | 0 (zero-shot) | 10 | 50 | 200 | 1,000 | 2,000 (P2) |
+|---|---:|---:|---:|---:|---:|---:|
+| Validation accuracy | 84.3% | 82.0% ± 1.7 | 87.3% ± 0.3 | 89.1% ± 0.1 | 90.7% ± 0.1 | 91.4% (1 draw) |
 
 - With only **10 images per country the linear classifier is below zero-shot** (82.0% vs 84.3%), with a large spread between draws: so few examples do not beat the text labels. From 50 images on, training is better than zero-shot.
 - Gains shrink but do not stop: +5.3 points from 10 to 50, +1.8 from 50 to 200, +1.6 from 200 to 1,000 (each step ×4–5 images). The curve is still rising at 1,000. **Hypothesis:** larger sets (P2, P3) would add roughly 1–2 points per ×5 images.
+- **P2 point (2026-11-21):** with 2,000 images per country (P2, seed-42 queue, contains P1; embeddings extracted on the DCE) the classifier reaches **91.4%** (top-3 98.9%, macro-F1 0.914), +0.7 points over 1,000, with the same C (0.01; training accuracy 94.5%). A single draw, justified by the ± 0.1 spread between draws at 1,000. The gain matches the slope of the previous step (+1.6 points from 200 to 1,000, i.e. ≈ +0.7 per doubling): accuracy grows roughly linearly with the **logarithm** of the number of images. **Extrapolation (hypothesis):** P3 (5,000) ≈ 92.3%, P4 (10,000) ≈ 93%, so each further point costs several times more images. Per country, the largest gains are BR (+3.0), PT (+2.6), FR (+2.0) and TR (+1.6); ES does not improve (74%, still the hardest country); per-country changes below ~3 points are within the noise of 500 images. Run folder `outputs/runs/2026-11-21_probe_streetclip_dce_p2/`.
 - In one draw (seed 44, 50 per country) the best C was the smallest of the grid (0.001): the grid edge, with little effect on the curve.
 - Chart: `outputs/stage6/learning_curve.png`.
 
-**Balancing, baseline CNN (secondary comparison, validation):** same draws, same configuration as stage 4 (`configs/baseline_cnn.yaml`, 30 epochs), each run uses its sampling seed as training seed; trained on the DCE (RTX 3090, ~15 min per run). Run folders `outputs/runs/2026-11-18_cnn_{a,b}_s{42,43,44}/`. The seed-42 B run gives 47.8%, the same as the stage 4 baseline on the laptop.
+**Balancing, baseline CNN (secondary comparison, validation):** same draws, same configuration as stage 4 (`configs/baseline_cnn.yaml`, 30 epochs), each run uses its sampling seed as training seed; trained on the DCE (RTX 3080, ~15 min per run). Run folders `outputs/runs/2026-11-18_cnn_{a,b}_s{42,43,44}/`. The seed-42 B run gives 47.8%, the same as the stage 4 baseline on the laptop.
 
 | Configuration | Accuracy | Top-3 | Macro-F1 |
 |---|---:|---:|---:|
@@ -243,7 +246,7 @@ Per country (accuracy, mean over the 3 draws):
 
 ### 2.4 Stage 7 — CNN ablation study (2026-11-21)
 
-**Setup** (list fixed in PROJECT.md §2): one change at a time with respect to the baseline (`configs/baseline_cnn.yaml`), all on P1 with training seed 42, 30 epochs, one run each, on the DCE (RTX 3090). The reference is the stage 6 run `cnn_b_s42` (same images, same seed). **Random variation:** the 3 B runs of stage 6 differ by ± 0.7 points (standard deviation), so differences below ~1.5 points are not conclusive. Run folders `outputs/runs/2026-11-21_abl_*/`.
+**Setup** (list fixed in PROJECT.md §2): one change at a time with respect to the baseline (`configs/baseline_cnn.yaml`), all on P1 with training seed 42, 30 epochs, one run each, on the DCE (RTX 3080). The reference is the stage 6 run `cnn_b_s42` (same images, same seed). **Random variation:** the 3 B runs of stage 6 differ by ± 0.7 points (standard deviation), so differences below ~1.5 points are not conclusive. Run folders `outputs/runs/2026-11-21_abl_*/`.
 
 | Change (one at a time) | Accuracy | Difference | Top-3 | Macro-F1 | Best epoch | Training accuracy |
 |---|---:|---:|---:|---:|---:|---:|
@@ -286,6 +289,32 @@ Per country (accuracy, mean over the 3 draws):
 - Dropout 0.5 loses almost as much accuracy as the flip, with the **same split of errors** as the reference. The flip instead increases errors to the other driving side by **45%** (≈ 2,180 vs ≈ 1,520), while errors to the same driving side **decrease**. So the loss comes from the driving-side clue, not from regularization: **the CNN uses the driving side** (or something tied to it, such as the side of the road the camera sees). This is a first stage 9 result; the test-time flip test (flipping only the validation images) is still to do.
 - **StreetCLIP has almost solved the driving side:** only 167 of its 8,000 predictions (2.1%) are on the wrong side, and 77% of its errors stay within the same driving side (ES×PT, US×CA, AU×NZ). Consequence for stage 10a: giving StreetCLIP the true driving side as an oracle clue can add **at most 2.1 points**; the clues that could still help are those that separate countries with the same driving side (climate, vegetation, language).
 
+**Closing runs (2026-11-21):** the two changes that helped most without changing the model size, combined (one-cycle schedule + dropout 0), P1, seed 42 (`jobs/stage7_combined.sbatch`; run folders `outputs/runs/2026-11-21_cnn_combined_{30,60}ep/`).
+
+| Run | Accuracy | Top-3 | Macro-F1 | Best epoch | Training accuracy (best epoch) |
+|---|---:|---:|---:|---:|---:|
+| One-cycle alone, 30 epochs (ablation) | 58.0% | 80.4% | 0.579 | 30 | 65.3% |
+| One-cycle + dropout 0, 30 epochs | 59.6% | 80.9% | 0.595 | 28 | 71.8% |
+| **One-cycle + dropout 0, 60 epochs** | **62.4%** | **83.0%** | **0.624** | 55 | 91.6% |
+
+- Removing dropout on top of one-cycle adds +1.6 points (borderline, one seed): the two gains do not simply add up (+10.2 and +3.1 separately).
+- **60 epochs add +2.8 points, but the model now overfits:** 91.6% on the training images against 62.4% on validation. The baseline went from underfitting (47% / 48%) to a 29-point gap, so with this schedule the CNN is now limited by its 16,000 training images rather than by the training length; regularization or more data (P2) would be the next levers. Not pursued: the CNN is a secondary model.
+- Per country (60 epochs): TH, JP, ZA 75–76% at the top; ES 45% and PT 49% at the bottom, the same order as the baseline. The driving side is predicted correctly 87.4% of the time (1,008 errors to the other driving side, 2,002 within the same side).
+- **The 60-epoch run (62.4%) is the CNN used in stages 9–10** (rule fixed beforehand: the better closing run). It was chosen on validation with one seed, so its validation accuracy is slightly optimistic.
+
+### 2.5 Stage 8 — StreetCLIP fine-tuning (in progress)
+
+**Code (2026-11-21):** `scripts/finetune_streetclip.py`, model in `src/geoguessr_classifier/finetune.py`, options in `configs/finetune_streetclip.yaml`. Only the StreetCLIP image tower is loaded, in FP32; the last `unfreeze_blocks` of its 24 transformer blocks, the final layer norm, the projection and the classification head are trained, with mixed precision. The frozen blocks run without a backpropagation graph. The head can start from the trained linear classifier (StandardScaler + logistic regression folded into one linear layer). Only the trained parameters are saved.
+
+**Equivalence checks (laptop):** on random inputs, the module's embedding is identical to StreetCLIP's `get_image_features` (maximum difference 0.0), and the folded head reproduces the scikit-learn classifier (maximum score difference 5·10⁻⁷, same predictions).
+
+**Short check run on the laptop** (RTX 3050 6 GB; P1, last 4 blocks, batch size 8, 20 steps; `outputs/runs/2026-11-21_ft_check_laptop/check_report.json`):
+- 51.2 M of the 304.3 M parameters are trained (69 tensors), and all 69 receive a gradient;
+- a frozen tensor (block 0) is unchanged after training, a tensor of the first unfrozen block (block 20) and the head moved;
+- a checkpoint (205 MB) reloaded into a new model gives identical scores (maximum difference 0.0);
+- peak GPU memory 2.8 GB at batch size 8; 19 images/s, i.e. ~14 min per P1 epoch on the laptop;
+- accuracy on the first 512 validation images: 90.0% before training (the linear-probe accuracy, as expected with the head started from the probe), 88.5% after 20 noisy steps of 8 images (within the ±2.6-point margin of 512 images).
+
 ---
 
 ## 3. Technical notes
@@ -299,6 +328,7 @@ Per country (accuracy, mean over the 3 draws):
 
 - **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again; this second job finished without errors in 1 h 14.
 - **Stage 7 queue (2026-11-21):** the ablation job, submitted to the night partition (`gpu_prod_night`), did not start for 3 days: the partition stayed closed (`DOWN`) the whole time, outside its documented schedule (evenings and weekends), with no reason given in the DCE documentation. It was changed to accept either the night or the long GPU partition (`gpu_prod_long`), whichever has a free node first.
+- **GPU models on the DCE (2026-11-21):** the `sh` nodes are not all RTX 3090: every stage 6 and 7 GPU job ran on an **RTX 3080 with 10 GB** (sh00 and sh19), while the smoke test had an RTX 3090 with 24 GB (sh21). Slurm has no GPU-type feature to request, only node names. Consequence for stage 8: the fine-tuning job must fit in 10 GB of GPU memory (or target known RTX 3090 nodes by name). The P2 download (11,382 images, 523 MB) took 3.9 min with 0 failures; the P2 embeddings 5.0 min (106 images/s).
 
 ## 4. Points for the final analysis
 

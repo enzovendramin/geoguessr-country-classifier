@@ -29,6 +29,7 @@ srun -p cpu_inter -t 01:00:00 python scripts/download_images.py train_p1 val tes
 | `stage6_p2_download.sbatch` | Learning curve extension: download and verify the P2 images (2,000 per country) | `cpu_prod` | 1 h |
 | `stage6_p2_embeddings.sbatch` | Learning curve extension: StreetCLIP embeddings of P2. After the P2 download job | `gpu_prod_long` or `gpu_prod_night` | 1 h |
 | `stage8_check.sbatch` | Stage 8: short fine-tuning check (30 steps, batch 32, last 4 blocks): memory, speed, gradients, checkpoint | `gpu_prod_long` or `gpu_prod_night` | 45 min |
+| `stage8_finetune.sbatch` | Stage 8: StreetCLIP fine-tuning on P2, configurations A (4 blocks, 1e-5), B (6 blocks, 1e-5), C (4 blocks, 3e-5) | `gpu_prod_long` or `gpu_prod_night` | 4 h |
 
 A job can wait for another one: `sbatch --dependency=afterok:<jobid> jobs/stage6_gpu.sbatch` starts only if the download job ended without error.
 

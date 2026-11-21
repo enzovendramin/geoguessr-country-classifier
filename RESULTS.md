@@ -315,6 +315,12 @@ Per country (accuracy, mean over the 3 draws):
 - peak GPU memory 2.8 GB at batch size 8; 19 images/s, i.e. ~14 min per P1 epoch on the laptop;
 - accuracy on the first 512 validation images: 90.0% before training (the linear-probe accuracy, as expected with the head started from the probe), 88.5% after 20 noisy steps of 8 images (within the ±2.6-point margin of 512 images).
 
+**Check run on the DCE** (job `stage8_check.sbatch`, RTX 3080 10 GB on sh18; P1, last 4 blocks, batch size 32, 30 steps; head started from a probe retrained on the cluster, 90.7% on validation as on the laptop; whole job 1 min 49 s):
+- **peak GPU memory 5.9 GB** of 10.3 GB; **77 images/s**, i.e. ~3.5 min per P1 epoch (~7 min per P2 epoch);
+- all 69 trainable tensors receive a gradient; the frozen block is unchanged; the checkpoint round trip is exact;
+- accuracy on the first 512 validation images: 90.0% before, 93.0% after 30 steps (a first sign, within the ±2.6-point margin).
+- Memory model from the two check runs (peak = fixed part + batch size × per-image part): about 1.8 GB fixed and 0.13 GB per image with 4 blocks, i.e. ~0.03 GB per image per unfrozen block. Estimates at batch size 32: 6 blocks ≈ 8.3 GB (fits), 8 blocks ≈ 10.7 GB (does not fit a 10 GB card without a smaller batch or recomputing activations).
+
 ---
 
 ## 3. Technical notes

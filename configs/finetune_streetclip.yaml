@@ -1,0 +1,30 @@
+# Stage 8: StreetCLIP fine-tuning (approach decided 2026-11-18, PROJECT.md §2).
+# Every option must be listed in scripts/finetune_streetclip.py (unknown options are rejected).
+# Single options can be changed with --set section.option=value.
+
+seed: 42
+
+model:
+  unfreeze_blocks: 4        # last vision transformer blocks that are trained (StreetCLIP has 24);
+                            # the projection and the classification head are trained too. 0 = only
+                            # the head (a linear probe trained by gradient descent).
+  head_init: probe          # probe: start from the trained linear classifier (StandardScaler +
+                            # logistic regression folded into one linear layer), so training starts
+                            # at the linear-probe accuracy ("LP-FT"); random: new linear layer.
+
+image:
+  resize: 336               # shorter side (the height), as StreetCLIP's own preprocessing
+  crop: 336                 # square crop seen by the model (24 x 24 patches of 14 px)
+
+augmentation:               # training only; validation uses the centered crop
+  random_crop: true         # random horizontal position of the square; never flipped (driving side)
+
+training:
+  epochs: 5
+  batch_size: 32
+  lr_backbone: 1.0e-5       # unfrozen transformer blocks + projection (AdamW)
+  lr_head: 1.0e-4           # classification head
+  weight_decay: 0.01
+  warmup_fraction: 0.05     # linear warm-up over the first 5% of the steps, then cosine decay to zero
+  mixed_precision: true     # weights stay in FP32; computations in FP16 with gradient scaling
+  num_workers: 6

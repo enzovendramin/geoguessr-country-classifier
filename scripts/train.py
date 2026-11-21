@@ -32,7 +32,8 @@ import yaml
 from torch import nn
 from torch.utils.data import DataLoader
 
-from geoguessr_classifier.config import load_config, load_country_codes, new_run_dir, project_path
+from geoguessr_classifier.config import (apply_override, check_options, load_config, load_country_codes,
+                                         new_run_dir, project_path)
 from geoguessr_classifier.data import ManifestDataset, build_transforms
 from geoguessr_classifier.metrics import (compute_metrics, per_country_accuracy, plot_confusion_matrix,
                                           plot_history, prior_correct, train_prior)
@@ -45,7 +46,7 @@ ALLOWED_OPTIONS = {
     "training": {"epochs", "batch_size", "learning_rate", "weight_decay", "scheduler",
                  "mixed_precision", "num_workers"},
 }
-TOP_LEVEL = {"model", "seed", "select_best_by"} | set(ALLOWED_OPTIONS)
+TOP_LEVEL = {"model", "seed", "select_best_by"}
 SCHEDULERS = {"cosine", "constant", "one_cycle"}
 
 
@@ -55,27 +56,9 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
 
 
-def apply_override(cfg: dict, assignment: str) -> None:
-    """Apply one --set option, e.g. 'training.learning_rate=0.003' or 'model.channels=[32,64,128]'."""
-    if "=" not in assignment:
-        raise ValueError(f"--set expects section.option=value, got {assignment!r}")
-    key, value = assignment.split("=", 1)
-    *sections, option = key.split(".")
-    node = cfg
-    for section in sections:
-        node = node.setdefault(section, {})
-    node[option] = yaml.safe_load(value)  # "0.003" -> float, "false" -> bool, "[32,64]" -> list
-
-
 def validate_config(cfg: dict) -> dict:
     """Reject unknown options, fill defaults, and return the full configuration."""
-    unknown = set(cfg) - TOP_LEVEL
-    if unknown:
-        raise ValueError(f"unknown config sections: {sorted(unknown)}")
-    for section, allowed in ALLOWED_OPTIONS.items():
-        unknown = set(cfg.get(section, {})) - allowed
-        if unknown:
-            raise ValueError(f"unknown options in '{section}': {sorted(unknown)}")
+    check_options(cfg, ALLOWED_OPTIONS, TOP_LEVEL)
     cfg["model"] = model_options(cfg["model"])
     cfg["training"].setdefault("scheduler", "cosine")
     if cfg["training"]["scheduler"] not in SCHEDULERS:

@@ -24,6 +24,29 @@ def project_path(relative: str) -> Path:
     return PROJECT_ROOT / relative
 
 
+def apply_override(cfg: dict, assignment: str) -> None:
+    """Apply one --set option, e.g. 'training.learning_rate=0.003' or 'model.channels=[32,64,128]'."""
+    if "=" not in assignment:
+        raise ValueError(f"--set expects section.option=value, got {assignment!r}")
+    key, value = assignment.split("=", 1)
+    *sections, option = key.split(".")
+    node = cfg
+    for section in sections:
+        node = node.setdefault(section, {})
+    node[option] = yaml.safe_load(value)  # "0.003" -> float, "false" -> bool, "[32,64]" -> list
+
+
+def check_options(cfg: dict, allowed: dict[str, set[str]], top_level: set[str]) -> None:
+    """Reject unknown sections and options, so a saved config always describes the actual run."""
+    unknown = set(cfg) - top_level - set(allowed)
+    if unknown:
+        raise ValueError(f"unknown config sections: {sorted(unknown)}")
+    for section, options in allowed.items():
+        unknown = set(cfg.get(section, {})) - options
+        if unknown:
+            raise ValueError(f"unknown options in '{section}': {sorted(unknown)}")
+
+
 def new_run_dir(name: str) -> Path:
     """Create outputs/runs/<date>_<name>; if it already exists, add _2, _3... (never overwrite)."""
     base = project_path("outputs/runs")

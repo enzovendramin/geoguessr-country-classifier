@@ -1,6 +1,6 @@
 # GeoGuessr Country Classifier — Results and comments
 
-> **Last update:** 2026-11-21  
+> **Last update:** 2026-11-22  
 > This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
@@ -27,6 +27,9 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 4 blocks, learning rate 1e-5 (A) | P2 (32,000), 5 epochs | validation | 93.2% | 99.1% | 0.932 | `outputs/runs/2026-11-21_ft_p2_b4_lr1e-5/` |
 | 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 6 blocks, learning rate 1e-5 (B) | P2 (32,000), 5 epochs | validation | 93.4% | 99.1% | 0.934 | `outputs/runs/2026-11-21_ft_p2_b6_lr1e-5/` |
 | 2026-11-21 | Stage 8 ★ | **StreetCLIP fine-tuned, last 4 blocks, learning rate 3e-5 (C)**, fine-tuned model of stages 9–10 | P2 (32,000), 5 epochs | validation | **93.4%** | **99.1%** | **0.934** | `outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/` |
+| 2026-11-22 | Stage 10b | CNN from scratch, one-cycle + dropout 0, 3 training seeds (reference for the multi-task runs) | P1 (16,000), 60 epochs | validation | 62.3% ± 0.3 | 82.7% | 0.623 | `outputs/runs/2026-11-22_stage10b_summary/` |
+| 2026-11-22 | Stage 10b | CNN from scratch, same + climate and land cover auxiliary heads, 3 training seeds | P1 (16,000), 60 epochs | validation | 62.5% ± 0.2 | 82.5% | 0.626 | `outputs/runs/2026-11-22_stage10b_summary/` |
+| 2026-11-22 | Stage 10b | StreetCLIP fine-tuned (C) + climate and land cover auxiliary heads | P2 (32,000), 5 epochs | validation | 93.2% | 98.9% | 0.932 | `outputs/runs/2026-11-22_ft_p2_b4_lr3e-5_multitask/` |
 
 ---
 
@@ -462,7 +465,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - The dashboard shortcut suspected in stage 5 (§4) exists, but only in the CNN; the driving side is used by the CNN and redundant for StreetCLIP.
 
 
-### 2.7 Stage 10 — Clue injection (in progress)
+### 2.7 Stage 10 — Clue injection (2026-11-22)
 
 **10a Oracle clues (laptop, 2026-11-22; `scripts/oracle_clues.py`, run folder `outputs/runs/2026-11-22_oracle_clues/`):** the true value of a location attribute (one-hot) is appended to the model's embedding, and the linear classifier of the probing (standardisation + logistic regression, C chosen on a held-out 20%) is trained with and without it, then evaluated on the 8,000 validation photos. This is an upper bound on what a perfect detector of the clue could add, not a usable model.
 - **Training photos:** the classifier is trained only on photos the model never saw: the CNN's on the 16,000 P2 photos outside P1 (its training set), frozen StreetCLIP's on all of P2 (32,000).
@@ -504,6 +507,23 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
   - the 4 auxiliary tensors are trained, and the checkpoint is written and reloaded.
 - On P0 the targets have 16 (climate) and 8 (land cover) classes; more values pass the 30-photo threshold on P1 and P2.
 
+**10b Multi-task results (DCE job 208605, RTX 3090, 3 h 06 min, 2026-11-22; comparison `scripts/summarize_stage10b.py`, run folder `outputs/runs/2026-11-22_stage10b_summary/`):** loss = country + 0.5 × (climate + land cover) during training; only the country output is evaluated and selects the best epoch. The CNN targets have 19 (climate) and 10 (land cover) classes on P1, the fine-tuning targets 21 and 10 on P2.
+
+| Model | Without auxiliary heads | With auxiliary heads | Difference |
+|---|---:|---:|---:|
+| CNN, training seeds 42 / 43 / 44 | 62.4 / 61.9 / 62.5% (mean 62.3%) | 62.6 / 62.4 / 62.7% (mean 62.5%) | +0.3 (Welch's t-test p = 0.21) |
+| Fine-tuned StreetCLIP, configuration C (1 run) | 93.4% | 93.2% | −0.2 (137 photos fixed, 155 broken; binomial p = 0.32) |
+
+- **Multi-task training does not change the country accuracy of either model.** The CNN difference is within the noise between training seeds (the 3 runs without auxiliary heads already span 0.6 points), and on the fine-tuned model the paired test is far from significant. Macro-F1 and top-3 move as little (CNN macro-F1 0.623 → 0.626, top-3 82.7% → 82.5%; fine-tuned top-3 99.1% → 98.9%).
+- **The auxiliary heads do learn their targets** (validation accuracy at the best epoch):
+  - fine-tuned StreetCLIP: climate 73.4%, land cover 64.4%, against 70.9% and 62.9% for a linear probe of C's embedding (§2.6, 9.5; same classes). Training for the attributes made the embedding describe them a little better, without helping the country;
+  - CNN: climate 49.5%, land cover 53.7% (the 3 seeds within 0.9 points); the probe of the CNN without auxiliary heads gave 46.4% and 50.2% (on P2 with 21 climate classes, so only roughly comparable).
+- **Small regularising effect on the CNN:** with the auxiliary heads it fits its training photos slightly less (training accuracy at epoch 60: 90.8–91.6% vs 92.5–92.6%) and its validation loss is lower (1.284–1.288 vs 1.310–1.314), but the accuracy does not move. The fine-tuned model's training curves are almost identical to C's (validation loss 0.272 vs 0.251 at epoch 5).
+- **Per country, no difference stands out from the noise** (500 photos per country: standard error about 2 points per run):
+  - CNN (mean of 3 runs): the largest differences are ES +3.2, TR +2.2, CA −1.9 and RU −1.9; for ES the seeds overlap (49.2–51.8% vs 45.2–49.4%).
+  - Fine-tuned StreetCLIP: PT +2.4, CA −2.4, AR −2.0, FR −2.0. The Spain–Portugal errors change direction (ES→PT 32 → 39, PT→ES 39 → 29), but their total stays (71 → 68).
+- **Interpretation (hypothesis):** the oracle of 10a helps because it gives the classifier the true value at the photo's location, which the photo shows only partly. Multi-task training can only teach what the photo shows, and much of that repeats the country: the true country alone already predicts the climate zone at 60.0% (§2.6, 9.5). StreetCLIP's embedding already described climate and land cover beyond the country before multi-task training, so the extra supervision had little left to add; the CNN's heads stay weak (49.5% climate), so they pass little useful signal to its features.
+
 
 **10c OCR coverage check (laptop, 2026-11-22; `scripts/ocr_coverage.py`, run folder `outputs/runs/2026-11-22_ocr_coverage/`):** EasyOCR 1.7.2 reads the 1,000 Spanish and Portuguese validation photos, enlarged 2x before detection, at 3.3 photos/s on the laptop GPU.
 - **Rules fixed before the results:** a readable word has at least 4 letters and confidence ≥ 0.5; continue only if at least 20 of the 71 ES/PT photos confused by C have readable text.
@@ -520,6 +540,12 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
   - The PT→ES confusions are spread over Portugal (33% north of 41°N, as for all Portuguese photos).
   - Many confused photos also carry little information (mostly sky, blurred, a boat's wake).
 - **Dashcam overlay text:** a camera's own text (read as "HIC OFF NU" / "HIC OFF HDR", an HDR setting) appears in 9 Portuguese photos and 1 Spanish photo. It is a possible photographer shortcut (§4), too rare here to matter for the ES/PT pair.
+
+**Stage 10 summary — does injecting a clue help?**
+- **Given as an input (oracle), yes, where the model has not learned it** (10a): the true driving side, climate and land cover add 19.9 points to the CNN and 2.9 to frozen StreetCLIP; climate is the most useful. This is an upper bound that uses the photo's location, not a usable model.
+- **Learned from the photos during training (multi-task), no** (10b): climate and land cover heads change neither the CNN (+0.3, within the seed noise) nor the fine-tuned StreetCLIP (−0.2, not significant).
+- **Detected in the photos (OCR language for Spain × Portugal): not feasible** (10c): readable text in 1 of the 71 photos C confuses; these confusions concentrate in Galicia, whose language is close to Portuguese anyway.
+- **With stage 9:** StreetCLIP already relies on the landscape and already encodes climate and land cover beyond the country, so in these experiments a clue adds information only when it comes from outside the photo. None of the clues tested that can be read from the photo improves it.
 
 ---
 
@@ -541,5 +567,5 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
 - Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Dashcam overlays (2026-11-22, §2.7, 10c): one camera's text appears in 9 Portuguese and 1 Spanish validation photos; its effect was not measured. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do. Answered in §2.6 (stage 9): the CNN depends on left/right asymmetries, StreetCLIP is insensitive to the mirror.
 - Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions). Answered in §2.6: it exists in the CNN only (Russian photos with the camera car 76.6% → 59.0% when it is hidden); the StreetCLIP models ignore it.
 - Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
-- Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change.
+- Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change. Stage 10 (§2.7): neither multi-task training nor a language clue reduces these confusions.
 - The baseline underfits: note that it was not optimized on purpose, being only the educational baseline.

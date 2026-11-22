@@ -11,8 +11,8 @@ The classifier is trained only on photos the model never saw: on its own trainin
 nearly always right, and the classifier would learn to ignore the clue. The CNN was trained on P1, so its
 classifier uses the 16,000 P2 photos outside P1; frozen StreetCLIP never saw OSV-5M, so it uses all of P2.
 
-Inputs: outputs/embeddings/<folder>/{train,val}.npz, data/raw/train.csv (climate, land cover), our
-driving-side table (configs/countries.yaml).
+Inputs: outputs/embeddings/<folder>/{train,val}.npz, climate and land cover from
+data/manifests/location_attributes.csv (or data/raw/train.csv), our driving-side table (configs/countries.yaml).
 Outputs in outputs/runs/<date>_<name>/: summary.csv, per_country.csv, config.yaml.
 
 Usage:  python scripts/oracle_clues.py

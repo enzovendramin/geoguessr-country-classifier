@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage 10b: multi-task training (protocol approved 2026-11-22, PROJECT.md §2 and §6.3).
 # Auxiliary targets: climate zone and land cover class of the photo's location (OSV-5M columns, read from
-# data/raw/train.csv), loss = country + 0.5 x (climate + land cover), weight fixed in advance; only the
+# data/manifests/location_attributes.csv, or from data/raw/train.csv if absent), loss = country + 0.5 x (climate + land cover), weight fixed in advance; only the
 # country output is evaluated and selects the best epoch.
 #   CNN of stages 9-10 (one-cycle, no dropout, 60 epochs, P1): 3 runs with the auxiliary heads (training
 #   seeds 42, 43, 44) and 2 new runs without them (seeds 43, 44; seed 42 is 2026-11-21_cnn_combined_60ep).

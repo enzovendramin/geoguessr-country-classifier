@@ -13,8 +13,8 @@ The attributes are never model inputs, only probing targets (PROJECT.md section 
 Values with fewer than --min-count photos in P2 are merged into one "rare" class. C is chosen on a
 stratified 20% of P2 held out from the probe's training; the probe is then refitted on all of P2.
 
-Inputs: outputs/embeddings/<folder>/{train,val}.npz, data/raw/train.csv (attributes), and the
-validation logits of the flip test run (the models' predicted countries).
+Inputs: outputs/embeddings/<folder>/{train,val}.npz, the attributes from data/manifests/location_attributes.csv
+(or data/raw/train.csv), and the validation logits of the flip test run (the models' predicted countries).
 Outputs in outputs/runs/<date>_<name>/: summary.csv, config.yaml.
 
 Usage:  python scripts/probe_embeddings.py

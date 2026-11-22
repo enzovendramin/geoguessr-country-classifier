@@ -2,7 +2,7 @@
 
 > **Status:** stages 0–9 done. Main model: **frozen StreetCLIP + linear classifier** (90.7% validation accuracy on P1, 91.4% on P2); fine-tuned StreetCLIP (configuration C, last 4 blocks): 93.4% on P2  
 > **Last update:** 2026-11-22  
-> **Next step:** stage 10 (clue injection), with the three models of stages 9–10: baseline CNN (one-cycle, 60 epochs), frozen StreetCLIP + linear classifier, fine-tuned StreetCLIP (C).  
+> **Next step:** stage 10 (clue injection; protocol fixed 2026-11-22, §2 and §6.3), with the three models of stages 9–10: baseline CNN (one-cycle, 60 epochs), frozen StreetCLIP + linear classifier, fine-tuned StreetCLIP (C).  
 > This document records **plans, rules and decisions**. Measurements, results and comments are in [RESULTS.md](RESULTS.md).
 
 ## 1. Overview
@@ -79,6 +79,7 @@ V1 aims at a **reproducible and incremental** project: it works with a small sub
 | Stage 8 — configurations | P2 (2,000 per country); head started from the linear probe of P2 (LP-FT), compared with that probe (91.4%); batch size 32, 5 epochs, AdamW (head 1e-4), warm-up + cosine, best epoch kept. A: last 4 blocks, backbone learning rate 1e-5; B: last 6 blocks, 1e-5; C: last 4 blocks, 3e-5. 8 blocks left out: they do not fit a 10 GB GPU at batch size 32 (`jobs/stage8_finetune.sbatch`). **Result:** A 93.2%, B 93.4%, C 93.4%, tied (spread 0.25 points, below the 0.3-point standard error of the validation accuracy). **C is the fine-tuned model of stages 9–10:** as fast as A, less memory and a smaller checkpoint than B, highest accuracy; chosen on validation with one seed, so slightly optimistic (`outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/`) | 2026-11-21 |
 | Stage 9 — protocol | Three models (CNN 60 epochs, frozen StreetCLIP + P2 linear classifier, fine-tuned C), validation only. Segmentation with Mask2Former trained on Mapillary Vistas (not SegFormer-Cityscapes); occlusion with grey fill and an area-matched control in random blocks; 9 category groups; probing of climate and land cover against a country-only baseline, not of the driving side; photos from another source optional. Heavy steps on the DCE, analysis on the laptop. Details in §6.3 | 2026-11-21 |
 | Stage 9 — closing | Stage 9 closed after 9.1–9.5; the optional test on photos from another source is left out (the main questions are answered and the time goes to stage 10). Results in RESULTS.md §2.6 | 2026-11-22 |
+| Stage 10 — protocol | **10a oracle:** true driving side, climate, land cover (each alone and all three) concatenated (one-hot) to the embedding of the CNN and of frozen StreetCLIP; linear classifier as in the probing, compared with the same classifier without the attribute on the same validation photos; reference "attribute alone, without the photo". The classifier is trained only on photos the model never saw: the 16,000 P2 photos outside P1 for the CNN, all of P2 for frozen StreetCLIP; fine-tuned C left out (it was trained on all of P2). **10b multi-task:** auxiliary heads for climate and land cover (not driving side, a function of the country), loss = country + 0.5 × (climate + land cover), weight fixed in advance; CNN (P1, 60 epochs) 3 runs with auxiliary heads and 2 new runs without (one exists), and one fine-tuning run with C's configuration + auxiliary heads; DCE, about 3.5 h of GPU. Frozen StreetCLIP left out (frozen features: auxiliary heads cannot change the country head). **10c OCR:** first a coverage check with EasyOCR on the 1,000 ES/PT validation photos; continue only if readable text appears in at least 20 of the 71 ES/PT photos that C confuses, otherwise documented as not feasible. Order: 10a, then 10b on the DCE with the 10c check on the laptop | 2026-11-22 |
 | Documentation | Two documents: this one (plans and decisions) and `RESULTS.md` (results and comments). Joint analysis at the end of the project | 2026-11-14 |
 | Repository | Private GitHub repository `geoguessr-country-classifier`; all content in English | 2026-11-14 |
 
@@ -243,7 +244,7 @@ Clue list inspired by player guides (e.g. Plonk It). Main tool: a pretrained **s
 
 | Clue | Stage 9 — is it used? | Stage 10 — does injecting it help? | Feasibility |
 |---|---|---|---|
-| Language and script | Signs and billboards occluded (no text detector in stage 9) | OCR + language identification, mainly for ES × PT (the hardest pair) | Conditional: first measure how many ES/PT photos contain readable text (512 px images) |
+| Language and script | Signs and billboards occluded (no text detector in stage 9) | OCR + language identification, mainly for ES × PT (the hardest pair) | **Not feasible** (2026-11-22): readable text in 1.4% (ES) and 3.0% (PT) of the photos, 1 of the 71 ES/PT photos confused by C (RESULTS §2.7) |
 | Driving side | Flip test; probing of embeddings | Oracle input (our country table) | Easy |
 | Road signs | Segmentation category "traffic sign" occluded | — | Via segmentation |
 | Poles and bollards | Vistas "Pole", "Utility Pole", "Street Light" (no bollard class) | — | Poles yes, bollards no |
@@ -262,9 +263,9 @@ Clue list inspired by player guides (e.g. Plonk It). Main tool: a pretrained **s
 - Photos from another source: optional, decided at the end.
 
 **Stage 10 — clue injection:**
-- **10a — oracle clues:** true driving side, climate, land cover, etc. concatenated to the classifier input. An upper bound on the possible gain, never a deployable model. Hypothesis: large gain for the baseline CNN, small for StreetCLIP (its remaining confusions are pairs with the same driving side; measured 2026-11-21: the true driving side can fix at most 2.1% of StreetCLIP's predictions, results §2.4).
-- **10b — multi-task learning:** predict country + climate / land cover / driving side from the photo during training; only the photo at evaluation.
-- **10c — detected clue:** OCR-based language for ES × PT, only if the coverage check shows enough readable text; otherwise documented as not feasible with these images.
+- **10a — oracle clues:** true driving side, climate, land cover concatenated to the classifier input (one-hot, each alone and all three; CNN and frozen StreetCLIP; classifier trained on photos the model never saw; reference: the attribute alone, without the photo). An upper bound on the possible gain, never a deployable model. Hypothesis: large gain for the baseline CNN, small for StreetCLIP (its remaining confusions are pairs with the same driving side; measured 2026-11-21: the true driving side can fix at most 2.1% of StreetCLIP's predictions, results §2.4).
+- **10b — multi-task learning:** predict country + climate + land cover from the photo during training (loss = country + 0.5 × (climate + land cover), weight fixed in advance); only the photo at evaluation. CNN: 3 runs with auxiliary heads, 2 new runs without; fine-tuned StreetCLIP: one run with C's configuration. Driving side is not an auxiliary target (it is a function of the country), and frozen StreetCLIP is left out (frozen features).
+- **10c — detected clue:** OCR-based language for ES × PT, only if the coverage check shows enough readable text (EasyOCR on the 1,000 ES/PT validation photos; threshold: readable text in at least 20 of the 71 ES/PT photos that C confuses); otherwise documented as not feasible with these images. **Done 2026-11-22: not feasible** (1 of the 71 confused photos has readable text).
 
 Rule: no clue may come from photo metadata at evaluation (coordinates, OSV-5M columns); only oracle experiments use true values, and they are labelled as such.
 
@@ -340,6 +341,8 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-21 | Stage 9 protocol fixed (§6.3): Mask2Former-Vistas segmentation instead of SegFormer-Cityscapes, grey occlusion with an area-matched control, 9 category groups, probing of climate and land cover only, photos from another source optional. |
 | 2026-11-21 | Occlusion measure revised after the laptop check: main measure = accuracy drop when the group is hidden, read with the group's area; the area-matched control only as a reference for small groups (for large groups it removes most of the rest of the photo). |
 | 2026-11-22 | Stage 9 done (results §2.6): the CNN relies on lane markings, left/right asymmetries and the camera car (Russia, Mexico); both StreetCLIP models rely mostly on vegetation and terrain, are insensitive to the mirror, ignore the camera car and describe climate and land cover beyond the country; fine-tuning lowers the dependence on every group. Photos from another source left out. |
+| 2026-11-22 | Stage 10 protocol fixed: 10a oracle clues for the CNN and frozen StreetCLIP (classifier trained on unseen photos), 10b multi-task with climate and land cover (CNN, 3 + 2 runs; one fine-tuning run), 10c starts with an OCR coverage check on ES/PT. |
+| 2026-11-22 | 10a done: the oracle attributes add +19.9 points to the CNN and +2.9 to frozen StreetCLIP (climate is the most useful). 10c not feasible: readable text in 1 of the 71 ES/PT photos confused by C. 10b code ready and checked on the laptop; climate and land cover exported for the cluster (`data/manifests/location_attributes.csv`). |
 
 ---
 

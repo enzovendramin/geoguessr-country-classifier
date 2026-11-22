@@ -32,20 +32,13 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from geoguessr_classifier.auxiliary import read_attributes
 from geoguessr_classifier.clue_models import MODEL_NAMES
-from geoguessr_classifier.config import load_config, load_country_codes, new_run_dir, project_path
+from geoguessr_classifier.config import load_country_codes, new_run_dir, project_path
 
 EMBEDDINGS = {"cnn": "cnn", "streetclip_frozen": "streetclip_dce", "streetclip_ft": "streetclip_ft"}
 C_GRID = [0.001, 0.01, 0.1, 1.0]
 RARE = -1
-
-
-def read_attributes(ids: set, columns: list[str]) -> pd.DataFrame:
-    """OSV-5M attributes of the given photos, read from the raw train CSV (about 10 s)."""
-    raw = project_path(load_config("data")["paths"]["raw_dir"]) / "train.csv"
-    parts = [chunk[chunk["id"].isin(ids)] for chunk in
-             pd.read_csv(raw, usecols=["id", *columns], dtype={"id": str}, chunksize=500_000)]
-    return pd.concat(parts).set_index("id")
 
 
 def load_embeddings(folder: str, split: str):

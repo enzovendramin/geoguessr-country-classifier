@@ -32,6 +32,7 @@ srun -p cpu_inter -t 01:00:00 python scripts/download_images.py train_p1 val tes
 | `stage8_finetune.sbatch` | Stage 8: StreetCLIP fine-tuning on P2, configurations A (4 blocks, 1e-5), B (6 blocks, 1e-5), C (4 blocks, 3e-5) | `gpu_prod_long` or `gpu_prod_night` | 4 h |
 | `stage9_flip_segment.sbatch` | Stage 9: flip test of the three models, CNN and fine-tuned StreetCLIP embeddings (P2 + validation), segmentation of the validation photos (Mask2Former, Mapillary Vistas) | `gpu_prod_long` or `gpu_prod_night` | 3 h |
 | `stage9_occlusion_gradcam.sbatch` | Stage 9: category occlusion (9 groups + area-matched controls) and Grad-CAM share per group, three models. After the segmentation | `gpu_prod_long` or `gpu_prod_night` | 3 h |
+| `stage10_multitask.sbatch` | Stage 10b: multi-task training with climate and land cover as auxiliary targets — CNN (3 runs with, 2 new runs without) and fine-tuned StreetCLIP (configuration C + auxiliary heads). Needs `data/raw/train.csv` | `gpu_prod_long` or `gpu_prod_night` | 5 h |
 
 A job can wait for another one: `sbatch --dependency=afterok:<jobid> jobs/stage6_gpu.sbatch` starts only if the download job ended without error.
 

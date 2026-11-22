@@ -13,6 +13,11 @@ regression): standardisation followed by a linear layer is itself a linear layer
 into one `nn.Linear`. Training then starts from the linear-probe accuracy instead of a random head,
 which avoids large, noisy gradients flowing into the pretrained blocks at the start ("LP-FT":
 linear probing, then fine-tuning; Kumar et al., 2022).
+
+Auxiliary heads (stage 10b, multi-task): optional extra linear outputs on the same embedding, one per
+auxiliary target. They start at zero, so at first they send no gradient into the pretrained blocks (the
+gradient reaching the embedding is the head's weights times the error) and only shape the features as
+their weights grow. Without them the model and its checkpoints are exactly the earlier ones.
 """
 
 import os
@@ -41,7 +46,7 @@ def _run_block(layer, hidden):
 
 
 class StreetCLIPClassifier(nn.Module):
-    def __init__(self, vision_with_projection, n_classes: int, unfreeze_blocks: int):
+    def __init__(self, vision_with_projection, n_classes: int, unfreeze_blocks: int, aux_classes=()):
         super().__init__()
         self.vision = vision_with_projection.vision_model
         self.projection = vision_with_projection.visual_projection
@@ -50,6 +55,10 @@ class StreetCLIPClassifier(nn.Module):
             raise ValueError(f"unfreeze_blocks must be between 0 and {n_blocks}")
         self.split = n_blocks - unfreeze_blocks
         self.head = nn.Linear(self.projection.out_features, n_classes)
+        self.aux_heads = nn.ModuleList(nn.Linear(self.projection.out_features, n) for n in aux_classes)
+        for head in self.aux_heads:
+            nn.init.zeros_(head.weight)
+            nn.init.zeros_(head.bias)
 
         for p in self.vision.parameters():
             p.requires_grad = False
@@ -83,8 +92,11 @@ class StreetCLIPClassifier(nn.Module):
             hidden = _run_block(layer, hidden)
         return self.projection(self.vision.post_layernorm(hidden[:, 0]))
 
-    def forward(self, images):
-        return self.head(self.embed(images))
+    def forward(self, images, with_aux: bool = False):
+        embedding = self.embed(images)
+        if not with_aux:
+            return self.head(embedding)
+        return self.head(embedding), [head(embedding) for head in self.aux_heads]
 
     def init_head_from_probe(self, probe_pipeline) -> None:
         """Fold StandardScaler + LogisticRegression into the head: W' = W / s, b' = b - W' m."""
@@ -109,5 +121,5 @@ class StreetCLIPClassifier(nn.Module):
                              f"missing trainable {sorted(trainable - set(state))[:3]}")
 
 
-def build_streetclip_classifier(n_classes: int, unfreeze_blocks: int) -> StreetCLIPClassifier:
-    return StreetCLIPClassifier(load_streetclip_vision(), n_classes, unfreeze_blocks)
+def build_streetclip_classifier(n_classes: int, unfreeze_blocks: int, aux_classes=()) -> StreetCLIPClassifier:
+    return StreetCLIPClassifier(load_streetclip_vision(), n_classes, unfreeze_blocks, aux_classes)

@@ -16,6 +16,11 @@ Outputs in outputs/runs/<date>_<run name>/: config.yaml, trainable_parameters.tx
 confusion_matrix_val.png, val_logits.npz, best_trainable.pt (only the trained parameters; load
 them on top of the public StreetCLIP weights with load_trainable_state).
 
+Multi-task training (stage 10b): with an "auxiliary" section the model also predicts OSV-5M location
+attributes from the photo (auxiliary heads on the embedding, started at zero and trained with the head's
+learning rate); loss = country loss + auxiliary.weight x (sum of the auxiliary losses). Only the country
+output is evaluated and selects the best epoch; history.csv also records the auxiliary accuracies.
+
 Usage:
   python scripts/finetune_streetclip.py --train train_p1 --name ft_check --check-steps 30 \
       --probe outputs/runs/<probe run>/probe.joblib
@@ -39,6 +44,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Subset
 from torchvision.transforms import v2
 
+from geoguessr_classifier.auxiliary import WithTargets, encode_targets, multitask_loss
 from geoguessr_classifier.config import (apply_override, check_options, load_config, load_country_codes,
                                          new_run_dir, project_path)
 from geoguessr_classifier.data import ManifestDataset
@@ -52,6 +58,7 @@ ALLOWED_OPTIONS = {
     "augmentation": {"random_crop"},
     "training": {"epochs", "batch_size", "lr_backbone", "lr_head", "weight_decay", "warmup_fraction",
                  "mixed_precision", "num_workers"},
+    "auxiliary": {"targets", "weight", "min_count"},
 }
 TOP_LEVEL = {"seed"}
 
@@ -84,28 +91,43 @@ def warmup_cosine(optimizer, total_steps: int, warmup_fraction: float):
     return torch.optim.lr_scheduler.LambdaLR(optimizer, factor)
 
 
-def train_step(model, images, labels, optimizer, scheduler, scaler, loss_fn, use_amp):
+def train_step(model, images, labels, optimizer, scheduler, scaler, loss_fn, use_amp, aux_labels=None,
+               aux_weight=None):
+    """One optimisation step; returns the country loss and the number of correct country predictions."""
     optimizer.zero_grad(set_to_none=True)
     with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
-        logits = model(images)
-        loss = loss_fn(logits, labels)
+        if aux_weight is None:
+            logits = model(images)
+            loss = country_loss = loss_fn(logits, labels)
+        else:
+            logits, aux_logits = model(images, with_aux=True)
+            loss, country_loss, _ = multitask_loss(logits, aux_logits, labels, aux_labels, aux_weight, loss_fn)
     scaler.scale(loss).backward()
     scaler.step(optimizer)
     scaler.update()
     scheduler.step()
-    return loss.item(), (logits.argmax(1) == labels).sum().item()
+    return country_loss.item(), (logits.argmax(1) == labels).sum().item()
 
 
 @torch.no_grad()
-def predict(model, loader, device, use_amp):
+def predict(model, loader, device, use_amp, with_aux=False):
+    """(logits, labels) as numpy arrays; with_aux: also the accuracy of each auxiliary target."""
     model.eval()
-    all_logits, all_labels = [], []
-    for images, labels in loader:
+    all_logits, all_labels, aux_hits = [], [], 0
+    for batch in loader:
+        images, labels = batch[0], batch[1]
         with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
-            logits = model(images.to(device, non_blocking=True))
-        all_logits.append(logits.float().cpu())
+            out = model(images.to(device, non_blocking=True), with_aux=with_aux)
+        if with_aux:
+            out, aux_logits = out
+            aux_hits = aux_hits + torch.stack([a.argmax(1).cpu() == batch[2][:, k]
+                                               for k, a in enumerate(aux_logits)], 1).sum(0)
+        all_logits.append(out.float().cpu())
         all_labels.append(labels)
-    return torch.cat(all_logits).numpy(), torch.cat(all_labels).numpy()
+    logits, labels = torch.cat(all_logits).numpy(), torch.cat(all_labels).numpy()
+    if with_aux:
+        return logits, labels, (aux_hits / len(labels)).tolist()
+    return logits, labels
 
 
 def check_probe(probe_path, train_manifest: str, mdir) -> None:
@@ -201,8 +223,9 @@ def run_check(model, cfg, train_set, val_set, loader_args, device, use_amp, step
 
 
 def make_optimizer(model, tcfg, total_steps):
-    head = [p for n, p in model.named_parameters() if p.requires_grad and n.startswith("head.")]
-    backbone = [p for n, p in model.named_parameters() if p.requires_grad and not n.startswith("head.")]
+    is_head = lambda n: n.startswith(("head.", "aux_heads."))  # new output layers: head learning rate
+    head = [p for n, p in model.named_parameters() if p.requires_grad and is_head(n)]
+    backbone = [p for n, p in model.named_parameters() if p.requires_grad and not is_head(n)]
     groups = [{"params": head, "lr": tcfg["lr_head"]}]
     if backbone:
         groups.append({"params": backbone, "lr": tcfg["lr_backbone"]})
@@ -232,6 +255,13 @@ def main() -> None:
     check_options(cfg, ALLOWED_OPTIONS, TOP_LEVEL)
     if cfg["model"]["head_init"] not in {"probe", "random"}:
         raise ValueError("model.head_init must be 'probe' or 'random'")
+    aux_cfg = cfg.get("auxiliary")
+    if aux_cfg:
+        if not aux_cfg.get("targets") or "weight" not in aux_cfg:
+            raise ValueError("the auxiliary section needs targets and weight")
+        aux_cfg.setdefault("min_count", 30)
+        if args.check_steps:
+            raise SystemExit("--check-steps checks the stage 8 model; run it without the auxiliary section")
     if not torch.cuda.is_available():
         raise SystemExit("fine-tuning needs a GPU")
     tcfg = cfg["training"]
@@ -248,11 +278,17 @@ def main() -> None:
                                 build_transform(cfg, train=True), cfg["image"]["resize"])
     val_set = ManifestDataset(mdir / "val.csv", images_dir, countries,
                               build_transform(cfg, train=False), cfg["image"]["resize"])
+    aux_classes, aux_weight = [], None
+    if aux_cfg:
+        train_codes, val_codes, aux_classes = encode_targets(train_set.ids, val_set.ids, aux_cfg["targets"],
+                                                             aux_cfg["min_count"])
+        train_set, val_set = WithTargets(train_set, train_codes), WithTargets(val_set, val_codes)
+        aux_weight = aux_cfg["weight"]
     workers = tcfg["num_workers"]
     loader_args = dict(batch_size=tcfg["batch_size"], num_workers=workers, pin_memory=True,
                        persistent_workers=workers > 0)
 
-    model = build_streetclip_classifier(len(countries), cfg["model"]["unfreeze_blocks"])
+    model = build_streetclip_classifier(len(countries), cfg["model"]["unfreeze_blocks"], aux_classes)
     if cfg["model"]["head_init"] == "probe":
         if not args.probe:
             raise SystemExit("--probe is required with model.head_init=probe")
@@ -266,13 +302,16 @@ def main() -> None:
     run_info = {**cfg, "train_manifest": args.train, "train_images": len(train_set), "val_images": len(val_set),
                 "probe": args.probe, "overrides": args.set, "trainable_parameters": n_train,
                 "total_parameters": n_total, "check_steps": args.check_steps,
+                "auxiliary_classes": dict(zip(aux_cfg["targets"], aux_classes)) if aux_cfg else None,
                 "gpu": torch.cuda.get_device_name(0)}
     yaml.safe_dump(run_info, open(run_dir / "config.yaml", "w", encoding="utf-8"), sort_keys=False)
     (run_dir / "trainable_parameters.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
     print(f"Run: {run_dir.name} | train {len(train_set):,} | val {len(val_set):,} | trainable "
           f"{n_train / 1e6:.1f} M of {n_total / 1e6:.1f} M parameters ({len(names)} tensors: last "
           f"{cfg['model']['unfreeze_blocks']} blocks + projection + head) | {torch.cuda.get_device_name(0)} | "
-          f"overrides {args.set or 'none'}")
+          f"overrides {args.set or 'none'}"
+          + (f" | auxiliary targets {dict(zip(aux_cfg['targets'], aux_classes))} (classes), weight {aux_weight}"
+             if aux_cfg else ""))
 
     if args.check_steps:
         run_check(model, cfg, train_set, val_set, loader_args, device, use_amp, args.check_steps, run_dir, countries)
@@ -285,15 +324,23 @@ def main() -> None:
     loss_fn = nn.CrossEntropyLoss()
 
     def evaluate():
-        logits, labels = predict(model, val_loader, device, use_amp)
+        logits, labels, *aux_acc = predict(model, val_loader, device, use_amp, with_aux=bool(aux_cfg))
         loss = float(loss_fn(torch.from_numpy(logits), torch.from_numpy(labels)))
-        return logits, labels, loss, compute_metrics(logits, labels)
+        metrics = compute_metrics(logits, labels)
+        metrics["aux"] = dict(zip(aux_cfg["targets"], aux_acc[0])) if aux_cfg else {}
+        return logits, labels, loss, metrics
+
+    def aux_columns(val):
+        return {f"val_{target}_accuracy": a for target, a in val["aux"].items()}
+
+    def aux_text(val):
+        return "".join(f" | {target} {a:.3f}" for target, a in val["aux"].items())
 
     start = time.time()
     _, _, val_loss, val = evaluate()
     history = [{"epoch": 0, "train_loss": None, "train_accuracy": None, "val_loss": val_loss,
                 "val_accuracy": val["accuracy"], "val_top3_accuracy": val["top3_accuracy"],
-                "val_macro_f1": val["macro_f1"], "seconds": time.time() - start}]
+                "val_macro_f1": val["macro_f1"], **aux_columns(val), "seconds": time.time() - start}]
     best_acc = val["accuracy"]
     torch.save(model.trainable_state(), run_dir / "best_trainable.pt")
     print(f"epoch  0 (before training) | val acc {val['accuracy']:.3f} top3 {val['top3_accuracy']:.3f}", flush=True)
@@ -302,9 +349,11 @@ def main() -> None:
         t0 = time.time()
         model.train()
         total_loss, correct, seen = 0.0, 0, 0
-        for images, labels in train_loader:
-            images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
-            loss, n_correct = train_step(model, images, labels, optimizer, scheduler, scaler, loss_fn, use_amp)
+        for batch in train_loader:
+            images, labels = batch[0].to(device, non_blocking=True), batch[1].to(device, non_blocking=True)
+            aux_labels = batch[2].to(device, non_blocking=True) if aux_cfg else None
+            loss, n_correct = train_step(model, images, labels, optimizer, scheduler, scaler, loss_fn, use_amp,
+                                         aux_labels, aux_weight)
             total_loss += loss * len(labels)
             correct += n_correct
             seen += len(labels)
@@ -312,7 +361,7 @@ def main() -> None:
         history.append({"epoch": epoch, "train_loss": total_loss / seen, "train_accuracy": correct / seen,
                         "val_loss": val_loss, "val_accuracy": val["accuracy"],
                         "val_top3_accuracy": val["top3_accuracy"], "val_macro_f1": val["macro_f1"],
-                        "seconds": time.time() - t0})
+                        **aux_columns(val), "seconds": time.time() - t0})
         pd.DataFrame(history).to_csv(run_dir / "history.csv", index=False)
         is_best = val["accuracy"] > best_acc
         if is_best:
@@ -320,15 +369,17 @@ def main() -> None:
             torch.save(model.trainable_state(), run_dir / "best_trainable.pt")
         print(f"epoch {epoch:>2}/{tcfg['epochs']} | train loss {total_loss / seen:.3f} acc {correct / seen:.3f} | "
               f"val loss {val_loss:.3f} acc {val['accuracy']:.3f} top3 {val['top3_accuracy']:.3f} "
-              f"F1 {val['macro_f1']:.3f} | {time.time() - t0:.0f}s{'  *best*' if is_best else ''}", flush=True)
+              f"F1 {val['macro_f1']:.3f}{aux_text(val)} | {time.time() - t0:.0f}s{'  *best*' if is_best else ''}",
+              flush=True)
 
     history = pd.DataFrame(history)
     plot_history(history[history["epoch"] > 0], run_dir / "learning_curves.png")
     model.load_trainable_state(torch.load(run_dir / "best_trainable.pt", map_location=device))
-    val_logits, val_labels, _, _ = evaluate()
+    val_logits, val_labels, _, final = evaluate()
     np.savez(run_dir / "val_logits.npz", ids=np.array(val_set.ids), labels=val_labels, logits=val_logits)
     best_epoch = int(history.loc[history["val_accuracy"].idxmax(), "epoch"])
     metrics = {**compute_metrics(val_logits, val_labels), "best_epoch": best_epoch,
+               **({"auxiliary_accuracy": final["aux"]} if aux_cfg else {}),
                "accuracy_before_training": float(history.loc[0, "val_accuracy"]),
                "chance_accuracy": 1 / len(countries), "total_minutes": (time.time() - start) / 60}
     json.dump(metrics, open(run_dir / "metrics_val.json", "w"), indent=2)

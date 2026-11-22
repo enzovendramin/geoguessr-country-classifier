@@ -29,9 +29,14 @@ class SmallCNN(nn.Module):
     224x224x3 -> 112x112x32 -> 56x56x64 -> 28x28x128 -> 14x14x256
               -> global average pooling (256 numbers) -> dropout -> linear (one score per class)
     Each extra block halves the resolution again (5 blocks -> 7x7 maps).
+
+    aux_classes: optional extra linear outputs on the same 256 pooled numbers, one per auxiliary target
+    (stage 10b multi-task training); forward(x, with_aux=True) also returns their scores. Without them
+    the model and its saved weights are exactly the earlier ones.
     """
 
-    def __init__(self, num_classes: int, channels=(32, 64, 128, 256), dropout: float = 0.3, batchnorm: bool = True):
+    def __init__(self, num_classes: int, channels=(32, 64, 128, 256), dropout: float = 0.3, batchnorm: bool = True,
+                 aux_classes=()):
         super().__init__()
         blocks, in_ch = [], 3
         for out_ch in channels:
@@ -40,9 +45,14 @@ class SmallCNN(nn.Module):
         self.features = nn.Sequential(*blocks)
         self.pool = nn.AdaptiveAvgPool2d(1)
         self.classifier = nn.Sequential(nn.Flatten(), nn.Dropout(dropout), nn.Linear(in_ch, num_classes))
+        self.aux_heads = nn.ModuleList(nn.Linear(in_ch, n) for n in aux_classes)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.classifier(self.pool(self.features(x)))
+    def forward(self, x: torch.Tensor, with_aux: bool = False):
+        pooled = self.pool(self.features(x))
+        logits = self.classifier(pooled)
+        if not with_aux:
+            return logits
+        return logits, [head(pooled.flatten(1)) for head in self.aux_heads]
 
 
 def model_options(model_cfg) -> dict:
@@ -62,6 +72,7 @@ def model_options(model_cfg) -> dict:
     return {**SMALL_CNN_DEFAULTS, **model_cfg}
 
 
-def build_model(model_cfg, num_classes: int) -> nn.Module:
+def build_model(model_cfg, num_classes: int, aux_classes=()) -> nn.Module:
     opts = model_options(model_cfg)
-    return SmallCNN(num_classes, channels=opts["channels"], dropout=opts["dropout"], batchnorm=opts["batchnorm"])
+    return SmallCNN(num_classes, channels=opts["channels"], dropout=opts["dropout"], batchnorm=opts["batchnorm"],
+                    aux_classes=aux_classes)

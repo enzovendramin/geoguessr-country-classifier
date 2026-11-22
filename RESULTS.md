@@ -461,6 +461,66 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - **Fine-tuned StreetCLIP (93.4%):** the same clues with less dependence on each (vegetation −20.9 points; poles and buildings no longer matter alone), the same place information in its embedding, and even less attention on the camera car.
 - The dashboard shortcut suspected in stage 5 (§4) exists, but only in the CNN; the driving side is used by the CNN and redundant for StreetCLIP.
 
+
+### 2.7 Stage 10 — Clue injection (in progress)
+
+**10a Oracle clues (laptop, 2026-11-22; `scripts/oracle_clues.py`, run folder `outputs/runs/2026-11-22_oracle_clues/`):** the true value of a location attribute (one-hot) is appended to the model's embedding, and the linear classifier of the probing (standardisation + logistic regression, C chosen on a held-out 20%) is trained with and without it, then evaluated on the 8,000 validation photos. This is an upper bound on what a perfect detector of the clue could add, not a usable model.
+- **Training photos:** the classifier is trained only on photos the model never saw: the CNN's on the 16,000 P2 photos outside P1 (its training set), frozen StreetCLIP's on all of P2 (32,000).
+- **Attributes:** driving side from our country table; climate and land cover from the OSV-5M columns, with values that have fewer than 30 training photos merged.
+
+| Classifier input | CNN | Frozen StreetCLIP |
+|---|---:|---:|
+| Image only | 63.0% | 91.4% |
+| + driving side | 68.7% (+5.7) | 92.3% (+0.9) |
+| + climate zone | 76.3% (+13.3) | 93.4% (+2.0) |
+| + land cover | 65.1% (+2.1) | 91.6% (+0.2) |
+| + all three | **82.9% (+19.9)** | **94.3% (+2.9)** |
+
+Without the image, the attributes alone give: driving side 12.5% (it only splits the countries into 6 and 10), climate 38.5%, land cover 15.5%, all three 62.9%.
+
+- **The hypothesis holds: a clue helps where the model has not learned it.** All three attributes add 19.9 points to the CNN but 2.9 to StreetCLIP. Image-only, the CNN's classifier (63.0%) matches its own output layer (62.4%). The three attributes alone (62.9%) are as good as the CNN's image, and the two together reach 82.9%: they carry largely different information.
+- **Climate is the most useful clue:** +13.3 for the CNN and +2.0 for StreetCLIP (221 photos fixed, 58 broken). This holds even though StreetCLIP's embedding already predicts the climate zone 10.7 points better than the country alone (§2.6, 9.5). Part of the gain is the attribute giving the country away: climate alone gives 38.5%.
+- **Driving side adds 0.9 points to StreetCLIP** (82 photos fixed, 10 broken), below the 2.1-point ceiling measured in stage 7 (§2.4); it adds 5.7 to the CNN.
+- **Land cover adds almost nothing to StreetCLIP** (+0.2): its embedding already encodes it (probe 63.1% vs 39.6% for the country alone, §2.6).
+- **Per country:**
+  - StreetCLIP, all three attributes: the largest gains are on the countries with the most errors: PT +7.4 (climate alone +7.6, ES only +3.2), MX +6.0, AR +5.0, ES +4.6, TR +3.4; the countries above 96% gain at most 1.6.
+  - CNN: PT +30.2, MX +29.8, FR +25.8; driving side helps it most in GB (+15.2), JP (+10.2) and TH (+9.6), three left-hand countries.
+- **For scale,** the climate oracle adds as much to StreetCLIP as fine-tuning did (+2.0, stage 8). With all three true attributes the frozen model reaches 94.3%, above the fine-tuned C (93.4%), but only with information from the location.
+- The fine-tuned C is left out (protocol): it was trained on all of P2, and no other labelled photos it never saw exist apart from validation.
+
+
+**10b Multi-task code and laptop checks (2026-11-22):**
+- **Code:**
+  - `src/geoguessr_classifier/auxiliary.py`: reading and encoding of the attributes, dataset with the auxiliary targets, multi-task loss;
+  - an optional `auxiliary` section in `scripts/train.py` and `scripts/finetune_streetclip.py`, which adds auxiliary heads on the CNN's 256 pooled numbers and on StreetCLIP's 768-number embedding;
+  - job `stage10_multitask.sbatch`.
+- **Attributes on the cluster:** the cluster has no raw OSV-5M CSV, so `scripts/export_location_attributes.py` writes the attributes of the P2 and validation photos to `data/manifests/location_attributes.csv` (40,000 photos, 1 MB; the values are identical to the raw CSV, checked).
+- **The StreetCLIP auxiliary heads start at zero:** at first they send no gradient into the pretrained blocks, in the spirit of LP-FT. They are trained with the head's learning rate.
+- **Without the auxiliary section both scripts behave as before:** the stage 9 CNN checkpoint loads unchanged, and a 1-epoch CNN run without the section trains normally.
+- **CNN, 2 epochs on P0 with the auxiliary heads:** validation accuracy climate 21.5% → 23.7%, land cover 34.9% → 39.6%. The history, config and prior correction are written correctly.
+- **Fine-tuning, 1 epoch on P0** (batch size 8 for the 6 GB laptop GPU; random country head, because the P2 probe is not contained in P0):
+  - before training, the zero heads give the same output for every photo;
+  - after one epoch: climate 58.0%, land cover 49.1%, country 86.3%;
+  - the 4 auxiliary tensors are trained, and the checkpoint is written and reloaded.
+- On P0 the targets have 16 (climate) and 8 (land cover) classes; more values pass the 30-photo threshold on P1 and P2.
+
+
+**10c OCR coverage check (laptop, 2026-11-22; `scripts/ocr_coverage.py`, run folder `outputs/runs/2026-11-22_ocr_coverage/`):** EasyOCR 1.7.2 reads the 1,000 Spanish and Portuguese validation photos, enlarged 2x before detection, at 3.3 photos/s on the laptop GPU.
+- **Rules fixed before the results:** a readable word has at least 4 letters and confidence ≥ 0.5; continue only if at least 20 of the 71 ES/PT photos confused by C have readable text.
+- **Installation:** EasyOCR is installed in the project environment. It also installs `opencv-python-headless` 5.1 next to the existing `opencv-python` 4.12; the project does not use OpenCV.
+- **Result: not feasible with these images.** Readable text appears in 1.4% of the Spanish and 3.0% of the Portuguese photos (some detection at all in 14% and 13%), and in **1 of the 71** confused photos. The decision rule gives "not feasible", so the language clue stops here.
+- **Checked by eye:**
+  - The readable words are real: place names (Salamir, Vallvidrera, Cáceres, Porto, Beja) and shop signs.
+  - The OCR misses some text, for example a shop name ("Lamons") on one of the photos with the largest sign area.
+  - Looking at the 71 confused photos myself, at most 2–4 show text a person could read, so the threshold stays far away whatever the OCR's recall.
+- **The only confused photo with text is in Galician** ("Benvidos ó Noso Mundo"): a Spanish photo predicted as Portuguese. Galician is close to Portuguese, so a language clue would probably have pushed this photo the wrong way.
+- **The ES→PT confusions concentrate near Portugal:**
+  - 11 of the 32 Spanish photos predicted as Portuguese are in Galicia (34%, against 8% of all Spanish photos), plus 4 in neighbouring Asturias and 2 in Extremadura.
+  - Their median longitude is −6.6°, against −3.7° for all Spanish photos; Catalonia (73 photos) has no such confusion.
+  - The PT→ES confusions are spread over Portugal (33% north of 41°N, as for all Portuguese photos).
+  - Many confused photos also carry little information (mostly sky, blurred, a boat's wake).
+- **Dashcam overlay text:** a camera's own text (read as "HIC OFF NU" / "HIC OFF HDR", an HDR setting) appears in 9 Portuguese photos and 1 Spanish photo. It is a possible photographer shortcut (§4), too rare here to matter for the ES/PT pair.
+
 ---
 
 ## 3. Technical notes
@@ -478,7 +538,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 
 ## 4. Points for the final analysis
 
-- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do. Answered in §2.6 (stage 9): the CNN depends on left/right asymmetries, StreetCLIP is insensitive to the mirror.
+- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Dashcam overlays (2026-11-22, §2.7, 10c): one camera's text appears in 9 Portuguese and 1 Spanish validation photos; its effect was not measured. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do. Answered in §2.6 (stage 9): the CNN depends on left/right asymmetries, StreetCLIP is insensitive to the mirror.
 - Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions). Answered in §2.6: it exists in the CNN only (Russian photos with the camera car 76.6% → 59.0% when it is hidden); the StreetCLIP models ignore it.
 - Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
 - Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change.

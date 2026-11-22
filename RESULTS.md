@@ -363,7 +363,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - **Choice: configuration C is the fine-tuned model of stages 9–10** (decided 2026-11-21). Since the three are tied, the criterion is cost: C trains as fast as A and needs less memory and a smaller checkpoint than B (205 vs 293 MB), and it has the highest accuracy. It was chosen on validation with one seed, so its validation accuracy is slightly optimistic. The trained parameters (`best_trainable.pt`) stay on the DCE; the laptop copies hold everything else.
 - Speed: ~8.5 min per P2 epoch with 4 blocks, ~9.4 min with 6 blocks (training and validation together; ~75 training images/s with 4 blocks, as in the check run).
 
-### 2.6 Stage 9 — Which clues each model uses (in progress)
+### 2.6 Stage 9 — Which clues each model uses (2026-11-22)
 
 **Code (2026-11-21; protocol in PROJECT.md §6.3):** `configs/clue_study.yaml` (run folders of the three models, segmentation model, the 9 clue groups), `src/geoguessr_classifier/clue_models.py` (the three models behind one interface, each with its own preprocessing; the frozen StreetCLIP is the stage 8 model with the P2 linear classifier folded into its head), `scripts/flip_test.py` (9.1), `scripts/segment_images.py` (9.2), `scripts/extract_embeddings.py` extended to the CNN (256 numbers after pooling) and the fine-tuned StreetCLIP (768), job `stage9_flip_segment.sbatch`.
 
@@ -373,7 +373,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - **Segmentation** (Mask2Former Swin-L, Mapillary Vistas; first 2 photos of each country). The model's image processor squashes photos into 384 × 384 squares, so the script resizes them itself with the aspect ratio kept. Input height 1024 vs 512 (photos are 512 px high): 95.3% of pixels get the same class (lowest photo 80.4%); thin objects benefit from 1024 (signs found in 6 vs 4 of the 32 photos), so **1024 is used**. 0.7 photos/s at batch size 1 on the laptop GPU, 3.9 GB of GPU memory (1.6 photos/s and 2.4 GB at 512). Visual check of 16 photos: roads, lane markings (white and yellow), poles, fences, sky and the camera car's hood are well delimited; one error: a dark dashboard seen through the windscreen is labelled as a vehicle instead of the camera car, so the camera car group misses part of the dashboards (limitation to keep in mind in 9.3). In these 32 photos the camera car is visible in 21 and covers 8.3% of the square the StreetCLIP models see on average.
 - License: the model card gives "other"; the Mapillary Vistas training data are for non-commercial research use (CC BY-NC-SA), which a course project respects.
 
-**9.1 Flip test (DCE, job 208412 on sh00, RTX 3080; whole validation set, 8,000 photos; run folder `outputs/runs/2026-11-21_flip_test/` on the DCE, not yet copied):** on the original photos each model gives exactly its recorded accuracy.
+**9.1 Flip test (DCE, job 208412 on sh00, RTX 3080; whole validation set, 8,000 photos; run folder `outputs/runs/2026-11-21_flip_test/`):** on the original photos each model gives exactly its recorded accuracy.
 
 | Model | Accuracy original → flipped | Right driving side predicted | Errors to the other side | Errors to the same side | Predictions changed |
 |---|---:|---:|---:|---:|---:|
@@ -383,7 +383,13 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 
 - **The CNN depends heavily on left/right asymmetries:** flipping costs it 16.7 points and multiplies its errors to countries with the other driving side by 2.5, confirming the training-flip ablation of stage 7 (§2.4) with a direct test-time measurement.
 - **Both StreetCLIP models are almost insensitive to the flip** (−0.5 and −0.4 points; 3–4% of predictions change), although they get the driving side right 98% of the time. They must therefore recognise the countries from clues that a mirror does not change (vegetation, buildings, road surface, colours...), and the driving side is redundant for them. Hypothesis to check: CLIP-type pretraining with mirrored images would make the features nearly mirror-invariant.
-- Embeddings for probing extracted in the same job (CNN: 1,400 images/s; fine-tuned StreetCLIP: 103 images/s). Segmentation of the 8,000 photos: 33.7 min (4.0 photos/s, 4.8 GB of GPU memory at batch size 1), masks 72 MB.
+- **Per country** (accuracy drop in points, CNN): TH 28.4, FR 27.4, GB 24.6, US 22.8, CA 21.8, NZ 21.8, JP 19.6, ES 17.8, AU 14.4, BR 14.2, MX 12.6, PT 12.4, ZA 10.6, AR 10.0, RU 7.8, TR 1.0. Left-hand (TH, GB, NZ) and right-hand countries (FR, US, CA) lose alike: the CNN depends on left/right asymmetries in general (side of the road seen by the camera, position of the centre line...), not only on recognising the driving side. For both StreetCLIP models every country changes by at most 2 points, within the noise of 500 photos.
+- Embeddings for probing extracted in the same job (CNN: 1,400 images/s; fine-tuned StreetCLIP: 103 images/s). Segmentation of the 8,000 photos: 33.7 min (4.0 photos/s, 4.8 GB of GPU memory at batch size 1), masks 72 MB. Copied to the laptop on 2026-11-22 (flip test run, embeddings, segmentation with masks).
+
+**9.2 Segmentation of the validation set:** the 32 example photos of the whole run (all from the US) are well segmented, including traffic signs, lane markings, hoods and vehicles. Mean share of the square the StreetCLIP models see: sky 34.9%, vegetation and terrain 26.7%, road 22.3%, buildings 6.7%, camera car 5.5%, vehicles 1.5%, lane markings 1.1%, poles 0.7%, signs 0.4%. Per country:
+- **Russia shows the camera car most:** 13.7% of the square on average (twice the next country, NZ 7.5%), visible (> 0.5%) in 59% of its photos (JP 28%, AU 31%). This supports the dashboard shortcut suspected from the stage 5 Grad-CAM; the occlusion of the camera car group tests it.
+- Japan has the most lane markings (2.2%), buildings (11.6%), poles (1.3%) and visible signs (52% of photos); Australia the most vegetation (35.5%) and road (28.1%) and the fewest signs (24% of photos).
+- **Bug found and fixed (2026-11-22):** 12 of the 8,000 photos are not 512 px high landscape photos (portrait 512 × 972, 512 × 682, ...; two tiny ones, 160 × 120 and 144 × 176). The models resize the *shorter* side and crop a centred square, but the stage 9 code took the photo's height as the side of that square. The first occlusion run (job 208430) stopped on one of these photos, and the Grad-CAM and segmentation shares of these photos used a wrong region. Fixed with one function for the model's view square (`occlusion.view_box`), checked on the 12 photos; the segmentation shares were recomputed from the masks (7 photos change), and the occlusion and Grad-CAM runs are redone (job 208502). The two tiny photos' controls are up to 4 points smaller than their group (the 16-pixel block grid does not fit them exactly).
 
 **Occlusion and Grad-CAM code, laptop checks (2026-11-21)** — `src/geoguessr_classifier/occlusion.py`, `scripts/occlusion_test.py` (9.3), `scripts/gradcam_groups.py` (9.4; the StreetCLIP Grad-CAM reaches the fine-tuned model through a small adapter), job `stage9_occlusion_gradcam.sbatch`. Fill colour: mean colour of the 8,000 validation photos, RGB (109, 120, 121). Checked on the 32 segmented photos above (2 per country; with 32 photos the margin is about ±15 points, so the numbers below only check the code and the method):
 - The group and control versions look as intended (rendered for two photos); areas match (e.g. road 46.7% of the square vs 46.7% for its control). When a group covers more than half of the square, the control is smaller (sky 50.8% vs 49.2%: not enough pixels outside the sky).
@@ -392,6 +398,68 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - Raw drops on these 32 photos (indicative only): frozen StreetCLIP 90.6% → vegetation hidden 65.6%, buildings 78.1%, road 84.4%, sky 87.5%, camera car 90.6%; CNN 62.5% → vegetation 31.2%, road 37.5%, sky 53.1%, camera car 53.1%.
 - Grad-CAM shares on the same photos (heatmap share / area share): CNN lane markings 2.5, road 1.4, camera car 1.4, sky 0.5; frozen StreetCLIP vegetation 1.6, buildings 1.5, poles 1.6, sky 0.6, camera car 0.5. Both models recover their recorded accuracy on these photos (62.5% and 90.6%, as in the occlusion run).
 - Speed on the laptop: 32 photos × 19 versions in 0.5 min for StreetCLIP; the whole set on the DCE is estimated at about 1 h for the three models.
+
+**9.3 Occlusion (DCE, job 208502 on sh18, RTX 3080, 1 h for the three models; whole validation set, 8,000 photos × 19 versions; run folder `outputs/runs/2026-11-22_occlusion_test/`):** each group is painted with the fill colour in the square the model sees, and the accuracy drop is measured on the photos where the group is present (> 0.5% of the square). Drops in percentage points; in brackets, the drop with the area-matched control (same area of 16-pixel blocks outside the group), the reference for the small groups only (see the laptop checks above).
+
+| Group | Area when present | Photos with the group | CNN | Frozen StreetCLIP | Fine-tuned StreetCLIP |
+|---|---:|---:|---:|---:|---:|
+| Lane markings | 1.9% | 54.9% | **14.8** (2.2) | 4.9 (5.4) | 4.7 (4.2) |
+| Road | 23.3% | 95.6% | 22.5 | 9.4 | 8.0 |
+| Vegetation and terrain | 27.3% | 97.7% | **31.3** | **29.5** | **20.9** |
+| Sky | 36.7% | 95.0% | 14.7 | 6.2 | 4.4 |
+| Buildings | 9.8% | 67.6% | 7.7 (10.7) | 8.9 (7.2) | 6.2 (5.3) |
+| Poles | 1.5% | 39.4% | 1.1 (1.6) | 4.2 (2.4) | 2.3 (2.9) |
+| Signs | 2.1% | 16.1% | 0.7 (3.0) | 3.9 (4.1) | 1.7 (4.0) |
+| Vehicles | 4.7% | 31.7% | 3.8 (6.9) | 2.6 (4.5) | 1.1 (3.4) |
+| Camera car | 12.3% | 44.9% | 8.4 (23.2) | 2.8 (9.9) | 2.3 (7.3) |
+
+- **Vegetation and terrain is the clue the StreetCLIP models need most.** The three large groups have similar areas, yet hiding vegetation and terrain costs the frozen model 29.5 points, against 9.4 for the road and 6.2 for the sky (which is larger). It breaks 34% of its correct predictions on these photos (fine-tuned: 24%). This matches the probing (9.5): their embeddings describe the landscape.
+- **Lane markings are the CNN's specific clue.** Hiding 1.9% of the square breaks 27.5% of its correct predictions, against 2.2 points for the same area elsewhere. A paired comparison on the same 4,393 photos gives 790 photos wrong only with the markings hidden and 238 wrong only with the control (+12.6 points, binomial test p ≈ 10⁻⁶⁹). The lost predictions go mainly to JP, BR and US. With the flip test (9.1), this shows that the CNN reads the road layout: markings and left/right asymmetries.
+- **The StreetCLIP models need no single small clue.** For lane markings, signs and vehicles, the drop equals or is below the control's. Poles and buildings matter a little for the frozen model (+1.8 points over the control each, p = 0.0002 and 0.0008), and this vanishes after fine-tuning (−0.6 and +0.9 points). The clues they look at (9.4) are redundant: when one is hidden, the others are enough.
+- **The camera car shortcut exists only in the CNN.** For Russian photos with the camera car visible (295 of 500), the CNN falls from 76.6% to 59.0% when it is hidden, and the lost predictions spread over TR, CA, FR, AR and ES. Its Russian photos without the camera car reach only 52.7%. Mexico loses as much (10.6 points over all its photos). The StreetCLIP models lose 1.3–1.4 points on the same Russian photos. Those photos are also easier for them (96.9% vs 90.2% without the camera car, frozen model), so the difference lies in the photos themselves (region, camera), not in the hood.
+- **Fine-tuning lowers the dependence on every group** (vegetation 29.5 → 20.9 points, road 9.4 → 8.0, sky 6.2 → 4.4, buildings 8.9 → 6.2): the 2 points gained in stage 8 come with a model more robust to hidden regions.
+- **Per country (largest drops, all photos of the country):**
+  - Vegetation, frozen StreetCLIP: US 54.2, MX 48.8, AR 47.6, AU 47.2; the smallest are BR 3.4, CA 7.6 and JP 9.2.
+  - Road, frozen StreetCLIP: MX 25.8, AR 21.0, ES 17.0, TR 16.6 (road surface and its colour).
+  - Lane markings, CNN: TH 17.6, NZ 14.0, CA 12.4, FR 12.2, GB 12.0.
+  - Buildings: ES 13.6 points for the fine-tuned model.
+- **Limitation: the grey fill pushes the CNN towards Portugal and Turkey.** With the sky hidden, 20.2% of its predictions become PT (6.2% expected). With the vegetation hidden, 24.5% become TR and 19.0% PT. With the scattered blocks of the large controls, up to 42% become TR. Its drops for the large groups therefore mix the loss of the clue with this bias; in Portugal, hiding the sky even *raises* its accuracy by 17.8 points. The small-group results do not suffer from it (the control has the same grey area, and the lost lane-marking predictions do not go to PT or TR). The StreetCLIP models shift much less (at most 15% of predictions to one country, BR with the vegetation hidden).
+- The areas are measured on the StreetCLIP square; the CNN sees 87.5% of it (centre crop), so it sees slightly less of the bottom groups (camera car: 3.8% of its view vs 5.5%).
+
+**9.4 Grad-CAM per clue group (same job, 4–5 min per model; run folder `outputs/runs/2026-11-22_gradcam_groups/`):** share of the heatmap of the predicted country on each group, divided by the group's share of the model's square ("enrichment": above 1, the model looks at the group more than its size explains). This run replaces the first one (job 208430) after the view-square fix: the numbers noted from the first run change by at most 0.01.
+
+| Group | CNN | Frozen StreetCLIP | Fine-tuned StreetCLIP |
+|---|---:|---:|---:|
+| Lane markings | **2.41** | 1.45 | 1.63 |
+| Road | 1.39 | 0.97 | 1.03 |
+| Vegetation and terrain | 1.10 | 1.55 | 1.57 |
+| Sky | 0.52 | 0.54 | 0.47 |
+| Buildings | 1.25 | 1.65 | 1.79 |
+| Poles | 1.27 | **1.93** | **2.09** |
+| Signs | 1.08 | 1.79 | 1.74 |
+| Vehicles | 1.21 | 1.04 | 0.96 |
+| Camera car | 1.29 | 0.33 | 0.20 |
+
+- **Where the models look agrees with occlusion for the main clues:** the CNN looks most at the lane markings, and the StreetCLIP models look at vegetation (41–42% of the heatmap for 27% of the area). All three look little at the sky. The StreetCLIP models avoid the camera car, and fine-tuning reduces it further (0.33 → 0.20).
+- **Looking is not needing:** the StreetCLIP models look at poles, signs and buildings 1.7–2.1 times more than their size, but hiding any one of them costs at most 4 points (9.3). They are consulted, but each can be replaced by the other clues. Grad-CAM shows where the gradient is strong; occlusion measures what the decision needs.
+
+**9.5 Probing of the embeddings (laptop, 2026-11-22; `scripts/probe_embeddings.py`, run folder `outputs/runs/2026-11-22_probing/`):** a linear classifier (standardisation + logistic regression, C chosen on a held-out 20% of P2, then refitted on all of P2) predicts an OSV-5M attribute from each model's embedding of P2; evaluated on validation. Values with fewer than 30 P2 photos are merged into one class. Baselines that only know the country: the most frequent value overall, and the most frequent value of the photo's **true country** (what perfect country recognition alone gives).
+
+| Attribute | Majority | True country | CNN (256) | Frozen StreetCLIP (768) | Fine-tuned StreetCLIP (768) |
+|---|---:|---:|---:|---:|---:|
+| Climate zone (21 classes) | 22.4% | 60.0% | 46.4% | **70.7%** | **70.9%** |
+| Land cover (10 classes) | 34.6% | 39.6% | 50.2% | **63.1%** | **62.9%** |
+
+- **The StreetCLIP embeddings describe the place, not only the country:** they predict the climate zone 10.7–10.9 points and the land cover 23.3–23.5 points better than the true country alone, so they carry information that varies *within* countries (vegetation, terrain, landscape type).
+- **The CNN encodes land cover** (+10.7 over the true country) but less climate than the true country gives, because its country recognition is weak: with its own predicted country the baseline is 44.6% (climate), and its probe adds only +1.8. Part of the gap may come from the smaller embedding (256 vs 768 numbers).
+- **Fine-tuning neither removes nor adds this information** (70.7 → 70.9%, 63.1 → 62.9%): training the last 4 blocks for countries kept the description of the place.
+- Macro-F1 is much lower (StreetCLIP: 0.51–0.52 climate, 0.32–0.35 land cover): the rare classes are poorly predicted. These attributes come from maps at the photo's coordinates (not from the photo), so part of the label may not be visible at all; probe accuracies are lower bounds of what is visible.
+
+**Stage 9 summary — what each model uses:**
+- **CNN (62.4%):** the road layout. It relies on lane markings (occlusion +12.6 points beyond the control, Grad-CAM 2.41) and on left/right asymmetries (flip −16.7 points), and on the camera car for Russia and Mexico. It is fragile to any grey patch, which pushes it towards Portugal and Turkey. Its embedding encodes land cover but less climate than its country recognition gives.
+- **Frozen StreetCLIP + linear (91.4%):** the landscape. Vegetation and terrain is the clue it needs most (−29.5 points when hidden), and its embedding describes climate and land cover beyond the country. It looks at poles, signs and buildings, but each is redundant. It is insensitive to the mirror and ignores the camera car.
+- **Fine-tuned StreetCLIP (93.4%):** the same clues with less dependence on each (vegetation −20.9 points; poles and buildings no longer matter alone), the same place information in its embedding, and even less attention on the camera car.
+- The dashboard shortcut suspected in stage 5 (§4) exists, but only in the CNN; the driving side is used by the CNN and redundant for StreetCLIP.
 
 ---
 
@@ -410,8 +478,8 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 
 ## 4. Points for the final analysis
 
-- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do.
-- Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions).
+- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do. Answered in §2.6 (stage 9): the CNN depends on left/right asymmetries, StreetCLIP is insensitive to the mirror.
+- Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions). Answered in §2.6: it exists in the CNN only (Russian photos with the camera car 76.6% → 59.0% when it is hidden); the StreetCLIP models ignore it.
 - Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
 - Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change.
 - The baseline underfits: note that it was not optimized on purpose, being only the educational baseline.

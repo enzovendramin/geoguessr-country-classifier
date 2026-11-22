@@ -30,7 +30,7 @@ from torch.utils.data import DataLoader, Dataset
 from geoguessr_classifier.clue_models import MODEL_NAMES, build_gradcam, load_clue_model
 from geoguessr_classifier.config import load_config, load_country_codes, new_run_dir, project_path
 from geoguessr_classifier.data import ManifestDataset
-from geoguessr_classifier.occlusion import group_index
+from geoguessr_classifier.occlusion import group_index, view_box
 
 GRID = 128  # heatmaps and group maps are compared on a 128 x 128 grid over the square the model sees
 
@@ -49,9 +49,7 @@ class PhotosWithGroups(Dataset):
         i = self.indices[k]
         image, label = self.base[i]
         groups = self.of_class[np.asarray(Image.open(self.masks_dir / f"{self.base.ids[i]}.png"))]
-        height, width = groups.shape
-        side = round(self.view_fraction * height)
-        top, left = (height - side) // 2, (width - side) // 2
+        top, left, side = view_box(*groups.shape, fraction=self.view_fraction)
         view = Image.fromarray(groups[top:top + side, left:left + side].astype(np.uint8))
         view = np.asarray(view.resize((GRID, GRID), Image.Resampling.NEAREST)).astype(np.int64)
         return image, label, torch.from_numpy(view)

@@ -9,7 +9,7 @@ Photos of the same size are batched together, so no padding is needed.
 Outputs in outputs/segmentation/<out name>/:
   masks/<id>.png   class index of every pixel (0-64, order of the model's id2label), photo size
   fractions.npz    ids and the share of each class (n x 65) inside the centred square the StreetCLIP
-                   models see (height x height; the CNN sees the central 87.5% of it)
+                   models see (side = the photo's shorter side; the CNN sees the central 87.5% of it)
   groups.csv       id, country and the share of each clue group (configs/clue_study.yaml) in that square
   examples.png     with --examples N: N photos next to their coloured clue groups
   config.yaml
@@ -39,7 +39,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision.transforms import v2
 
 from geoguessr_classifier.config import load_config, project_path
-from geoguessr_classifier.occlusion import group_index
+from geoguessr_classifier.occlusion import group_index, view_box
 
 # Colours of the clue groups in examples.png (validated categorical palette; camera car in near-black).
 GROUP_COLOURS = {"lane_markings": "#eda100", "road": "#6250d6", "vegetation_terrain": "#008300", "sky": "#2a78d6",
@@ -91,9 +91,8 @@ def segment(model, images, height: int, width: int) -> np.ndarray:
 
 
 def central_fractions(mask: np.ndarray, n_classes: int) -> np.ndarray:
-    height, width = mask.shape
-    left = max(0, (width - height) // 2)
-    square = mask[:, left:left + height]
+    top, left, side = view_box(*mask.shape)
+    square = mask[top:top + side, left:left + side]
     return np.bincount(square.ravel(), minlength=n_classes) / square.size
 
 

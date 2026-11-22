@@ -4,7 +4,7 @@ For every photo and every clue group (configs/clue_study.yaml) two versions are 
 photo's full size, before the model's own preprocessing:
   group    all pixels of the group are painted with the fill colour (mean colour of the photos);
   control  the same number of pixels is painted, but outside the group, in randomly chosen square
-           blocks of the centred square the StreetCLIP models see (height x height).
+           blocks of the centred square the StreetCLIP models see (side = the photo's shorter side).
 Painting removes information and adds unnatural grey shapes whatever is under them; the control
 measures that general cost, so the effect of the group is the accuracy of the control minus the
 accuracy of the group version. The blocks depend only on (seed, photo id, group), so all models see
@@ -35,17 +35,24 @@ def group_index(id2label: dict, groups: dict) -> tuple[list[str], np.ndarray]:
     return names, of_class
 
 
+def view_box(height: int, width: int, fraction: float = 1.0, multiple: int = 1) -> tuple[int, int, int]:
+    """(top, left, side) of the centred square a model sees in a photo. The models resize the photo's
+    shorter side (the height, except for the few portrait photos) and crop a centred square, so the
+    square's side is `fraction` x the shorter side (1 for StreetCLIP, 0.875 for the CNN), rounded down
+    to a multiple of `multiple`."""
+    side = int(round(fraction * min(height, width))) // multiple * multiple
+    return (height - side) // 2, (width - side) // 2, side
+
+
 def control_mask(group_mask: np.ndarray, rng: np.random.Generator, block: int, outside_only: bool = True) -> np.ndarray:
     """Pixels in random blocks of the centred square, about as many as the group has inside that
     square (at most one block more). outside_only: only pixels outside the group (fewer if the rest
     of the square is smaller); otherwise whole blocks anywhere in the square, group included."""
-    height, width = group_mask.shape
-    side = (height // block) * block
-    left, top = (width - side) // 2, (height - side) // 2
+    top, left, side = view_box(*group_mask.shape, multiple=block)
     square = group_mask[top:top + side, left:left + side]
     target = int(square.sum())
     control = np.zeros_like(group_mask)
-    if target == 0:
+    if target == 0 or side == 0:
         return control
     n = side // block
     outside = ~square if outside_only else np.ones_like(square)
@@ -71,10 +78,9 @@ def occlusion_masks(groups_map: np.ndarray, n_groups: int, image_id: str, seed: 
 
 
 def square_share(mask: np.ndarray) -> float:
-    """Share of the centred height x height square covered by a mask."""
-    height, width = mask.shape
-    left = max(0, (width - height) // 2)
-    return float(mask[:, left:left + height].mean())
+    """Share of the centred square the StreetCLIP models see (view_box) covered by a mask."""
+    top, left, side = view_box(*mask.shape)
+    return float(mask[top:top + side, left:left + side].mean())
 
 
 class OcclusionDataset(Dataset):

@@ -1,6 +1,6 @@
 # GeoGuessr Country Classifier — Results and comments
 
-> **Last update:** 2026-11-22  
+> **Last update:** 2026-12-22  
 > This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
@@ -547,6 +547,64 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
 - **Detected in the photos (OCR language for Spain × Portugal): not feasible** (10c): readable text in 1 of the 71 photos C confuses; these confusions concentrate in Galicia, whose language is close to Portuguese anyway.
 - **With stage 9:** StreetCLIP already relies on the landscape and already encodes climate and land cover beyond the country, so in these experiments a clue adds information only when it comes from outside the photo. None of the clues tested that can be read from the photo improves it.
 
+
+### 2.8 Final evaluation on the test set (2026-12-22)
+
+**TEST SET — used once.** Protocol fixed before the run (PROJECT.md §2, 2026-12-22): six pre-declared models, none retrained or changed afterwards; main model declared beforehand: fine-tuned StreetCLIP C (the selection rule: highest validation accuracy, +2.0 points over the frozen model). Script `scripts/evaluate_test.py`; run folders `outputs/runs/2026-12-22_final_evaluation_test/` and, with the same code and environment, `outputs/runs/2026-12-22_final_evaluation_val/`. All on the laptop GPU (RTX 3050). Test set: 8,000 photos from the official OSV-5M test split, 500 per country, never looked at before.
+
+**Check on validation first:** the same script on the validation photos reproduces the recorded accuracies: exactly for the three CNN/EfficientNet models; within 1–2 photos for the three StreetCLIP models (zero-shot +1, frozen +2, fine-tuned −2), all on photos whose two best scores are tied (margin 0.000–0.031, against a median margin of 3.3–10.6). Cause: half-precision rounding on a different GPU and software build (technical notes, §3); the weights are the same (embeddings of November and today: cosine similarity ≥ 0.999993).
+
+| Model | Validation | **Test** (95% Wilson interval) | Test − validation | Test top-3 | Test macro-F1 |
+|---|---:|---:|---:|---:|---:|
+| CNN from scratch, baseline V0 (P1) | 47.8% | **45.9%** [44.8, 46.9] | −2.0 | 71.6% | 0.449 |
+| CNN from scratch, final (one-cycle, no dropout, 60 epochs, P1) | 62.4% | **61.0%** [59.9, 62.1] | −1.4 | 81.9% | 0.606 |
+| Frozen EfficientNet-B0 + linear (P1) | 45.8% | **42.5%** [41.4, 43.6] | −3.3 | 67.7% | 0.415 |
+| StreetCLIP zero-shot | 84.3% | **83.1%** [82.2, 83.9] | −1.3 | 96.4% | 0.830 |
+| Frozen StreetCLIP + linear (P2) | 91.4% | **87.7%** [87.0, 88.4] | −3.7 | 98.1% | 0.877 |
+| **Fine-tuned StreetCLIP, C (P2), main model** | **93.4%** | **90.3%** [89.6, 90.9] | **−3.2** | **98.4%** | **0.902** |
+
+Paired comparisons on the same 8,000 test photos (exact binomial test on the photos where the two models differ):
+
+| Model vs reference | Test difference | Photos fixed / broken | p | Validation difference |
+|---|---:|---:|---:|---:|
+| Fine-tuned C vs frozen StreetCLIP | +2.6 | 412 / 208 | < 10⁻⁶ | +2.0 |
+| Frozen StreetCLIP vs zero-shot | +4.6 | 675 / 304 | < 10⁻⁶ | +7.1 |
+| StreetCLIP zero-shot vs EfficientNet | +40.6 | 3,616 / 370 | < 10⁻⁶ | +38.6 |
+| CNN final vs CNN V0 | +15.1 | 1,711 / 500 | < 10⁻⁶ | +14.6 |
+
+Test accuracy per country (%):
+
+| Country | CNN V0 | CNN final | EfficientNet | Zero-shot | Frozen | **C** |
+|---|---:|---:|---:|---:|---:|---:|
+| US | 39.4 | 45.8 | 34.6 | 81.2 | 84.8 | 84.2 |
+| CA | 55.2 | 74.2 | 59.2 | 91.2 | 90.2 | 95.4 |
+| MX | 26.6 | 47.6 | 26.4 | 92.2 | 88.2 | 89.8 |
+| BR | 36.8 | 56.2 | 35.4 | 82.6 | 82.6 | 85.6 |
+| AR | 18.4 | 36.8 | 19.8 | 74.2 | 74.2 | 81.4 |
+| GB | 46.2 | 68.8 | 51.2 | 85.4 | 95.2 | 96.2 |
+| FR | 34.4 | 52.6 | 27.2 | 81.8 | 81.6 | 83.8 |
+| ES | 38.8 | 48.6 | 32.2 | 64.2 | 74.8 | 80.2 |
+| PT | 21.4 | 44.6 | 27.4 | 58.8 | 76.6 | 83.6 |
+| RU | 32.0 | 48.4 | 33.2 | 75.6 | 88.8 | 87.8 |
+| TR | 40.6 | 61.6 | 38.2 | 90.8 | 89.2 | 93.6 |
+| JP | 56.0 | 74.0 | 51.8 | 95.4 | 95.4 | 95.6 |
+| TH | 68.4 | 82.0 | 65.2 | 84.2 | 94.2 | 96.8 |
+| AU | 75.4 | 82.0 | 71.4 | 96.8 | 96.8 | 97.2 |
+| NZ | 75.0 | 78.0 | 60.2 | 89.2 | 95.6 | 97.0 |
+| ZA | 69.0 | 74.6 | 46.4 | 85.4 | 95.0 | 95.8 |
+
+- **The ranking of the six models and every conclusion of the comparisons hold on the test set:** fine-tuning beats the frozen model (+2.6, larger than on validation), domain-specific pretraining beats ImageNet features by about 40 points, and the stage 7 changes add 15 points to the CNN. The main model C reaches **90.3%** (top-3 98.4%).
+- **Every model is lower on test than on validation, by 1.3 to 3.7 points**, more than the uncertainty of either number (±0.6–1.1): validation was optimistic, as expected since every model choice was made on it, and possibly from a difference between the two sets (next point).
+- **The models trained on our photos lose more than the one that was not** (zero-shot −1.3; frozen −3.7, C −3.2, EfficientNet −3.3), so the gain of training on our data shrinks from +7.1 (validation) to +4.6 (frozen vs zero-shot). The clearest case is **Argentina**: zero-shot 69.0% → 74.2% (higher on test), frozen 89.0% → 74.2%, C 95.0% → 81.4%. Russia drops for the CNN (66.8% → 48.4%), which used the camera car as a shortcut there (§2.6). Hypothesis: our validation was drawn from the official *train* split like our training set, so it may be closer to the training photos than the test set, which was built separately; tested below.
+
+**Why test is lower than validation (analysis after the final evaluation, 2026-12-22; `scripts/analyze_test_gap.py`, run folder `outputs/runs/2026-12-22_test_gap_analysis/`):** no model run or changed; the manifests and the saved scores only.
+- **The validation photos are much closer to the training photos than the test photos.** Distance to the nearest P2 training photo of the same country (every photo of both sets is at least 1 km away, by construction): median **3.1 km** on validation against **13.0 km** on test; within 5 km for 66% of the validation photos against 21% of the test photos; within 25 km for 95% against 69%. It holds in every country, most in Russia (median 3.9 → 49.3 km), the US, Brazil, Australia, Canada and Argentina (1.5 → 19.4 km). No sequence is shared with the training photos in either set.
+- **The regions differ in the same way:** the share of photos in regions holding at least 1% of the country's training photos is 99% (validation) vs 75% (test) for Argentina, whose test photos come much less from Buenos Aires (40% → 18%) and more from La Pampa and Corrientes; Russia 84% vs 40%, Thailand 75% vs 55%, Brazil 97% vs 71%.
+- **The gain of training on our photos shrinks with the distance to them** (validation and test pooled, 16,000 photos): the zero-shot model, which never saw them, stays at 82–87% in every distance band, while the frozen StreetCLIP + linear gains +9.0 points over it at 1–2 km, +4.6 at 10–25 km, +3.2 at 25–100 km and −1.8 beyond 100 km; the fine-tuned C +11.6, +6.8, +5.4 and +1.0. Part of what the trained models learn is the appearance of the places in the training set, which helps on photos taken nearby.
+- **Share of the gap due to distance:** re-weighting the validation accuracy by distance band to the test photos' distance profile lowers it by 2.2 points for C (of its 3.1-point gap), 1.0 for frozen StreetCLIP (of 3.7), 2.2 for the final CNN (of 1.4) and 2.0 for EfficientNet (of 3.3), and raises it by 0.8 for zero-shot (its gap is −1.3). So distance explains most of the gap of the fine-tuned model and of the CNNs; the rest (about 1–3 points, also for zero-shot) comes from other differences between the two sets (e.g. regions, photographers, image quality). Rough estimate: the band "> 100 km" holds only 18 validation photos, and bands mix countries.
+- **Not checked:** whether validation shares photographers with the training photos (the `creator_id` column is only in the raw OSV-5M CSVs, deleted after stage 10).
+- **Consequence:** a validation set drawn from the same split as the training set, even with a 1 km buffer and no shared sequence, overestimates the accuracy of models trained on it by about 3 points; the test split of OSV-5M is the right reference. The ranking of the models and the size of the gains between them hold on test.
+
 ---
 
 ## 3. Technical notes
@@ -561,6 +619,8 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
 - **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again; this second job finished without errors in 1 h 14.
 - **Stage 7 queue (2026-11-21):** the ablation job, submitted to the night partition (`gpu_prod_night`), did not start for 3 days: the partition stayed closed (`DOWN`) the whole time, outside its documented schedule (evenings and weekends), with no reason given in the DCE documentation. It was changed to accept either the night or the long GPU partition (`gpu_prod_long`), whichever has a free node first.
 - **GPU models on the DCE (2026-11-21):** the `sh` nodes are not all RTX 3090: every stage 6 and 7 GPU job ran on an **RTX 3080 with 10 GB** (sh00 and sh19), while the smoke test had an RTX 3090 with 24 GB (sh21). Slurm has no GPU-type feature to request, only node names. Consequence for stage 8: the fine-tuning job must fit in 10 GB of GPU memory (or target known RTX 3090 nodes by name). The P2 download (11,382 images, 523 MB) took 3.9 min with 0 failures; the P2 embeddings 5.0 min (106 images/s).
+- **Final evaluation environment (2026-12-22):** the DCE SSH gateway (`dce.metz.centralesupelec.fr`, 193.48.224.124) stopped answering on every port, while the rest of the DCE network and its web portal (Open OnDemand, 193.48.224.125) still worked; the fine-tuned C checkpoint (`best_trainable.pt`, 204,765,665 bytes) was downloaded through the portal. The Hugging Face cache had been removed from the laptop, so the StreetCLIP weights (same repository and weight file as in November) were downloaded again.
+- **Half-precision reproducibility (2026-12-22):** StreetCLIP runs in float16 on the GPU. Recomputed on the laptop, its embeddings match those of November to cosine similarity ≥ 0.999993, but 1–4 validation photos per StreetCLIP model change their prediction, all with the two best scores tied (margin ≤ 0.031). Different GPUs (the November numbers of the P2 models come from an RTX 3080 on the DCE) and software builds choose different arithmetic kernels that round differently; bit-identical results across machines are not guaranteed in half precision. Effect: at most 2 photos (0.03 points) on a model's accuracy, far below the 95% interval (±0.6).
 
 ## 4. Points for the final analysis
 

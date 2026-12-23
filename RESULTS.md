@@ -260,7 +260,7 @@ Per country (accuracy, mean over the 3 draws):
 | Learning rate 0.0003 (was 0.001) | 52.7% | +4.9 | 76.4% | 0.525 | 30 | 54.5% |
 | Dropout 0 (was 0.3) | 50.9% | +3.1 | 74.8% | 0.506 | 30 | 55.4% |
 | 5 convolutional blocks (4.72 M parameters) | 50.6% | +2.8 | 74.8% | 0.505 | 29 | 54.9% |
-| No colour jitter | 49.7% | +1.9 | 74.0% | 0.494 | 29 | 52.1% |
+| No colour jitter | 49.7% | +1.8 | 74.0% | 0.494 | 29 | 52.1% |
 | Batch size 128 (was 64) | 49.7% | +1.9 | 74.0% | 0.495 | 29 | 50.8% |
 | Learning rate 0.003 | 48.0% | +0.2 | 72.6% | 0.477 | 29 | 48.5% |
 | *Reference (`cnn_b_s42`)* | *47.8%* | — | *73.1%* | *0.474* | *28* | *47.1%* |
@@ -268,7 +268,7 @@ Per country (accuracy, mean over the 3 draws):
 | Batch size 32 | 46.1% | −1.7 | 71.1% | 0.456 | 29 | 44.9% |
 | Dropout 0.5 | 44.8% | −3.0 | 70.5% | 0.442 | 29 | 42.6% |
 | Horizontal flip | 42.6% | −5.2 | 67.4% | 0.419 | 30 | 43.3% |
-| 3 convolutional blocks (0.29 M parameters) | 39.1% | −8.7 | 63.8% | 0.376 | 30 | 36.7% |
+| 3 convolutional blocks (0.29 M parameters) | 39.1% | −8.8 | 63.8% | 0.376 | 30 | 36.7% |
 | No BatchNorm | 9.2% | −38.6 | 23.9% | 0.058 | 30 | 8.3% |
 
 *Training accuracy* is measured during the best epoch, with dropout and augmentation active, so it underestimates the accuracy of the final weights on the training images.
@@ -276,9 +276,9 @@ Per country (accuracy, mean over the 3 draws):
 - **The baseline underfits.** Its training accuracy (47%) is the same as on validation and the best epoch is almost always one of the last ones: the model was still improving when training stopped. Consistently, every change that **reduces regularization or speeds up learning helps** (no dropout, more capacity, larger batch, lower noise from colour jitter, one-cycle), and every change that **adds regularization hurts** (dropout 0.5, batch size 32, flip, fewer blocks). Only the one-cycle run starts to show a gap between training and validation (65 vs 58%).
 - **One-cycle schedule (+10.2 points)**, the largest effect: the learning rate starts at 1/25 of its maximum, rises to 0.001 during the first 30% of the steps, then decays to almost zero (Smith & Topin, 2019); it also varies Adam's β1 between 0.85 and 0.95. The average learning rate is about the same as with the cosine schedule, so the gain comes from its shape; which part matters (the warm-up or the β1 cycle) was not tested.
 - **Learning rate:** 0.0003 is better than 0.001 (+4.9), while 0.003 gives the same as 0.001. **Hypothesis:** together with the one-cycle result (which starts at 0.00004), this suggests that 0.001 is too high at the very start of training; not tested directly.
-- **Depth:** 3 blocks (0.29 M parameters) lose 8.7 points, 5 blocks (4.72 M) gain 2.8. This ablation also changes the number of parameters (×0.25 and ×4), so it measures depth and size together.
+- **Depth:** 3 blocks (0.29 M parameters) lose 8.8 points, 5 blocks (4.72 M) gain 2.8. This ablation also changes the number of parameters (×0.25 and ×4), so it measures depth and size together.
 - **No BatchNorm: training failed.** The loss stayed at ln 16 ≈ 2.773 (a uniform guess among the 16 countries) for 25 epochs and only started to move at the end, when the cosine schedule had brought the learning rate close to zero. So this run does not measure how much BatchNorm helps a working network: it shows that, without it, this architecture does not train at a learning rate of 0.001 (a negative result; a lower learning rate was not tested).
-- **No colour jitter:** +1.9 points (borderline) and epochs 22% faster (22.6 vs 29 s): the jitter is computed on the CPU and was the slowest part of the data loading.
+- **No colour jitter:** +1.8 points (borderline) and epochs 22% faster (22.6 vs 29 s): the jitter is computed on the CPU and was the slowest part of the data loading.
 
 **Horizontal flip and the driving-side clue.** The flip mirrors left-hand traffic into right-hand traffic, so it was expected to remove the driving-side clue, but it also acts as a regularizer, which alone hurts this underfitting model. To separate the two effects, the validation errors were split by driving side (our table in `configs/countries.yaml`: 6 left-hand and 10 right-hand countries):
 
@@ -444,7 +444,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 | Camera car | 1.29 | 0.33 | 0.20 |
 
 - **Where the models look agrees with occlusion for the main clues:** the CNN looks most at the lane markings, and the StreetCLIP models look at vegetation (41–42% of the heatmap for 27% of the area). All three look little at the sky. The StreetCLIP models avoid the camera car, and fine-tuning reduces it further (0.33 → 0.20).
-- **Looking is not needing:** the StreetCLIP models look at poles, signs and buildings 1.7–2.1 times more than their size, but hiding any one of them costs at most 4 points (9.3). They are consulted, but each can be replaced by the other clues. Grad-CAM shows where the gradient is strong; occlusion measures what the decision needs.
+- **Looking is not needing:** the StreetCLIP models look at poles, signs and buildings 1.7–2.1 times more than their size, but hiding any one of them costs about as much as its area-matched control (at most 1.8 points more; 9.3), although buildings cost up to 8.9 points in absolute terms. They are consulted, but each can be replaced by the other clues. Grad-CAM shows where the gradient is strong; occlusion measures what the decision needs.
 
 **9.5 Probing of the embeddings (laptop, 2026-11-22; `scripts/probe_embeddings.py`, run folder `outputs/runs/2026-11-22_probing/`):** a linear classifier (standardisation + logistic regression, C chosen on a held-out 20% of P2, then refitted on all of P2) predicts an OSV-5M attribute from each model's embedding of P2; evaluated on validation. Values with fewer than 30 P2 photos are merged into one class. Baselines that only know the country: the most frequent value overall, and the most frequent value of the photo's **true country** (what perfect country recognition alone gives).
 
@@ -604,6 +604,19 @@ Test accuracy per country (%):
 - **Share of the gap due to distance:** re-weighting the validation accuracy by distance band to the test photos' distance profile lowers it by 2.2 points for C (of its 3.1-point gap), 1.0 for frozen StreetCLIP (of 3.7), 2.2 for the final CNN (of 1.4) and 2.0 for EfficientNet (of 3.3), and raises it by 0.8 for zero-shot (its gap is −1.3). So distance explains most of the gap of the fine-tuned model and of the CNNs; the rest (about 1–3 points, also for zero-shot) comes from other differences between the two sets (e.g. regions, photographers, image quality). Rough estimate: the band "> 100 km" holds only 18 validation photos, and bands mix countries.
 - **Not checked:** whether validation shares photographers with the training photos (the `creator_id` column is only in the raw OSV-5M CSVs, deleted after stage 10).
 - **Consequence:** a validation set drawn from the same split as the training set, even with a 1 km buffer and no shared sequence, overestimates the accuracy of models trained on it by about 3 points; the test split of OSV-5M is the right reference. The ranking of the models and the size of the gains between them hold on test.
+
+
+**Control experiment (2026-12-22): original CLIP for the pretraining comparison.** EfficientNet-B0 vs StreetCLIP changes size, architecture and pretraining at once. The original CLIP ViT-L/14 at 336 px (`openai/clip-vit-large-patch14-336`, StreetCLIP's starting point) was evaluated with exactly the StreetCLIP stage 5 pipeline (float16 embeddings, plain country names, same linear classifier and C grid), on **validation only** (it was not among the six models declared for the test run). Training set P1, because the 16,000 photos of P2 outside P1 are only on the cluster (unreachable by SSH on 2026-12-22); the StreetCLIP reference on P1 is the stage 5 run. Run folders `outputs/runs/2026-12-22_zero_shot_clip_l14/`, `outputs/runs/2026-12-22_probe_clip_l14_p1/`.
+
+| Validation | Original CLIP ViT-L/14 | StreetCLIP | Paired comparison (photos right only for CLIP / only for StreetCLIP) |
+|---|---:|---:|---|
+| Zero-shot | 84.6% | 84.3% | 322 / 300, exact binomial p = 0.40 |
+| Frozen + linear (P1, C = 0.01 for both) | 90.5% | 90.7% | 187 / 202, p = 0.48 |
+
+- **StreetCLIP's geolocation pretraining adds nothing measurable at the level of these 16 countries.** The two models make different errors (about 200–300 photos each way) but reach the same accuracy. This is consistent with the small country-level zero-shot gains over CLIP reported by the StreetCLIP authors (+1.3 points on IM2GPS3K, +3.0 on IM2GPS).
+- **Consequence for the interpretation of stage 5:** the large gap between EfficientNet-B0 (45.8%) and StreetCLIP (90.7%) comes from CLIP's large-scale image–text pretraining and the model size, not from the geolocation-specific step. Only StreetCLIP was fine-tuned (stage 8); whether the original CLIP would gain as much from fine-tuning is untested.
+- Per country (linear, P1), the original CLIP is weakest on ES (74.0%) and PT (81.2%), like StreetCLIP.
+- Code: `clip_l14` encoder option in `src/geoguessr_classifier/encoders.py`, `scripts/extract_embeddings.py` and `scripts/zero_shot_streetclip.py --encoder clip_l14`.
 
 ---
 

@@ -20,6 +20,9 @@ from torch import nn
 from torchvision.transforms import v2
 
 STREETCLIP_ID = "geolocal/StreetCLIP"
+# The original CLIP ViT-L/14 at 336 px: StreetCLIP's starting point before its geolocation pretraining.
+CLIP_L14_ID = "openai/clip-vit-large-patch14-336"
+CLIP_MODELS = {"streetclip": STREETCLIP_ID, "clip_l14": CLIP_L14_ID}
 CLIP_MEAN = [0.48145466, 0.4578275, 0.40821073]
 CLIP_STD = [0.26862954, 0.26130258, 0.27577711]
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
@@ -111,20 +114,22 @@ class StreetCLIPWithProbe(nn.Module):
         return self.classify(self.clip.visual_projection(pooled))
 
 
-def load_streetclip(device):
-    """Full StreetCLIP model (image + text towers) and its tokenizer, in half precision on GPU."""
+def load_streetclip(device, model_id: str = STREETCLIP_ID):
+    """Full StreetCLIP model (image + text towers) and its tokenizer, in half precision on GPU.
+    model_id=CLIP_L14_ID loads the original CLIP ViT-L/14 (336 px) instead, same architecture."""
     from transformers import CLIPModel, CLIPTokenizer
     # use_safetensors=False: load the official weights file of the repo (pytorch_model.bin, read
     # safely with weights_only). Otherwise transformers downloads another 1.7 GB from an unmerged
     # automatic-conversion pull request on the Hub.
-    model = CLIPModel.from_pretrained(STREETCLIP_ID, use_safetensors=False)
+    model = CLIPModel.from_pretrained(model_id, use_safetensors=False)
     model = (model.half() if device.type == "cuda" else model).to(device).eval()
-    return model, CLIPTokenizer.from_pretrained(STREETCLIP_ID)
+    return model, CLIPTokenizer.from_pretrained(model_id)
 
 
 PREPROCESSING = {  # name -> (resize, crop, mean, std, embedding size)
     "efficientnet_b0": (256, 224, IMAGENET_MEAN, IMAGENET_STD, 1280),
     "streetclip": (336, 336, CLIP_MEAN, CLIP_STD, 768),
+    "clip_l14": (336, 336, CLIP_MEAN, CLIP_STD, 768),
 }
 
 
@@ -137,8 +142,8 @@ def preprocessing(name: str):
 def build_encoder(name: str, device) -> Encoder:
     if name == "efficientnet_b0":
         model = _EfficientNetFeatures().to(device).eval()
-    elif name == "streetclip":
-        clip, _ = load_streetclip(device)
+    elif name in CLIP_MODELS:
+        clip, _ = load_streetclip(device, CLIP_MODELS[name])
         model = _StreetCLIPImage(clip).eval()
     else:
         raise ValueError(f"unknown encoder: {name}")

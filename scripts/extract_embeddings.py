@@ -10,6 +10,7 @@ fine-tuned StreetCLIP), for probing the embeddings.
 Usage:  python scripts/extract_embeddings.py --encoder efficientnet_b0 --manifests train_p1 val
         python scripts/extract_embeddings.py --encoder streetclip --manifests train_p1 val
         python scripts/extract_embeddings.py --encoder streetclip_ft --manifests train_p2 val
+        python scripts/extract_embeddings.py --encoder clip_l14 --manifests train_p2 val   (original CLIP)
 """
 
 import argparse
@@ -43,7 +44,7 @@ def build(name: str, device) -> Encoder:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--encoder", required=True, choices=["efficientnet_b0", "streetclip", *CLUE_MODELS])
+    parser.add_argument("--encoder", required=True, choices=["efficientnet_b0", "streetclip", "clip_l14", *CLUE_MODELS])
     parser.add_argument("--manifests", nargs="+", required=True, help="e.g. train_p1 val")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--workers", type=int, default=2)

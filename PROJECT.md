@@ -347,6 +347,7 @@ Check the license and attribution requirements of the dataset and images before 
 | 2026-11-22 | 10b done (DCE job 208605): multi-task training with climate and land cover changes neither the CNN (62.3% → 62.5%, 3 seeds each, within the seed noise) nor the fine-tuned StreetCLIP (93.4% → 93.2%, p = 0.32). Stage 10 done. Raw OSV-5M CSVs deleted from the laptop (storage policy, §3.5). |
 | 2026-12-22 | Final evaluation on the test set (protocol above, run once): C 90.3% [89.6, 90.9], frozen StreetCLIP 87.7%, zero-shot 83.1%, CNN final 61.0%, CNN V0 45.9%, EfficientNet 42.5%; ranking unchanged, all 1.3–3.7 points below validation, largest drops for the models trained on our photos (Argentina). DCE SSH gateway down: C checkpoint downloaded through the web portal; StreetCLIP weights downloaded again. |
 | 2026-12-22 | Validation → test gap analysis (`scripts/analyze_test_gap.py`, no model changed): validation photos are much closer to the training photos than test photos (median 3.1 vs 13.0 km; same regions 99% vs 75% in Argentina); the gain of the trained StreetCLIP models over zero-shot falls with that distance (C: +11.6 points at 1–2 km, +1.0 beyond 100 km); distance explains about 2 of C's 3.1-point gap. |
+| 2026-12-22 | Control experiment: original CLIP ViT-L/14 on validation (zero-shot 84.6%, linear on P1 90.5%) = StreetCLIP (84.3%, 90.7%; p = 0.40, 0.48): StreetCLIP's geolocation pretraining adds nothing measurable on these 16 countries. |
 
 ---
 

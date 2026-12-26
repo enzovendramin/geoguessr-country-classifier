@@ -1,0 +1,371 @@
+% Deep Learning course project report (CentraleSupelec), CVPR 2027 author kit.
+% Build (from docs/report/): latexmk -pdf main.tex   (figure data: python scripts/report_figures.py)
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[pagenumbers]{cvpr}
+
+\usepackage{multirow,makecell}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,backgrounds,calc,decorations.pathreplacing}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\definecolor{seriesblue}{HTML}{2A78D6}
+\definecolor{seriesorange}{HTML}{EB6834}
+\definecolor{seriesred}{HTML}{E34948}
+\definecolor{seriesaqua}{HTML}{1BAF7A}
+\definecolor{inkmuted}{HTML}{52514E}
+\definecolor{gridgray}{HTML}{D9D8D4}
+\definecolor{bandgray}{HTML}{F0EFEC}
+% CNN diagram (PlotNeuralNet palette)
+\definecolor{convc}{RGB}{253,214,160}
+\definecolor{reluc}{RGB}{243,164,92}
+\definecolor{poolc}{RGB}{204,72,66}
+\definecolor{fcc}{RGB}{160,170,232}
+\definecolor{smc}{RGB}{150,75,150}
+\pgfplotsset{cleanaxis/.style={axis line style={inkmuted},tick style={inkmuted},tick pos=left,
+  tick label style={font=\scriptsize,color=inkmuted},label style={font=\scriptsize},
+  major grid style={gridgray,line width=0.3pt}}}
+
+% Original CLIP ViT-L/14 (validation only; from outputs/runs/*_zero_shot_clip_l14 and *_probe_clip_l14_p1)
+\newcommand{\clipzs}{84.6}
+\newcommand{\clipprobe}{90.5}
+
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+\title{From Scratch to StreetCLIP: Recognising the Country of a Street Photo,\\and the Clues the Models Use}
+
+\author{Enzo Vendramin\\
+CentraleSup\'elec, Universit\'e Paris-Saclay\\
+{\small Deep Learning course project}
+}
+
+\begin{document}
+\raggedbottom
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+GeoGuessr players recognise a country from clues such as the driving side, road markings or vegetation.
+We study which clues deep networks use, on a simplified version of the game: recognising the country of a
+single street photo among 16 countries of OpenStreetView-5M, chosen to include look-alike pairs such as
+Spain and Portugal. We compare a CNN trained from scratch with CLIP-based models, under a protocol that
+keeps the validation photos away from the training photos and uses the test set once. A study of 13
+training choices shows that the learning rate schedule matters most for the CNN: a one-cycle schedule
+alone adds 10 points, and the tuned network reaches 61.0\% test accuracy. StreetCLIP, a CLIP model adapted
+to geolocation, reaches 83.1\% without seeing our photos and 90.3\% after partial fine-tuning (98.4\% in its
+top 3). A control with the original CLIP, which matches StreetCLIP frozen and zero-shot, attributes this
+strength to CLIP's large-scale image--text pretraining and model size rather than to the geolocation step. Four complementary analyses (mirroring,
+occlusion of segmented regions, region-level Grad-CAM and probing) show that the two families read
+different clues: the CNN relies on the road layout, StreetCLIP on vegetation and terrain, and its embedding
+also encodes the climate and land cover of the place. Given as inputs, the true clues add up to 20 points
+to the CNN, an upper bound on what detecting them could bring. Finally, the trained models gain most over zero-shot
+near their training photos, and validation photos lie closer to them than test photos, which explains part
+of the difference between validation and test.
+Code: \url{https://github.com/enzovendramin/geoguessr-country-classifier}.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+In GeoGuessr, a player sees a street-level photo and guesses where it was taken. Good players do not
+recognise the place itself. They read \emph{clues}: the side of the road cars drive on, road markings,
+poles, vegetation, architecture, the language of signs. This project asks whether deep networks learn the
+same clues. We study a simplified version of the game (\cref{fig:overview}), recognising the \emph{country} of one
+photo among 16, and ask four questions:
+\textbf{Q1}~how far a CNN trained from scratch goes, and what data and pretraining add (\cref{sec:main,sec:amount,sec:cnn,sec:finetune});
+\textbf{Q2}~which clues the models use (\cref{sec:clues});
+\textbf{Q3}~whether giving a model a clue explicitly helps (\cref{sec:injection});
+\textbf{Q4}~how well the validation estimate predicts the test result (\cref{sec:gap}).
+
+Three choices shape the study. We picked the countries so that the task contains the hard cases a player
+meets, such as Spain and Portugal. We built a validation set that shares no place and no capture sequence
+with the training photos, and kept the test set for a single final run. And we studied the clues, not only
+the accuracy, with four methods that answer different questions: where a model looks, what it needs, and
+what its features encode.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  model/.style={draw=seriesblue!70, fill=seriesblue!12, rounded corners=3pt, line width=0.6pt,
+    minimum width=5.0cm, minimum height=0.5cm, font=\footnotesize\bfseries, text=black!85},
+  hdr/.style={font=\footnotesize\bfseries, anchor=south},
+  ln/.style={line width=0.6pt, color=black!65},
+  ar/.style={ln, -{Latex[length=1.6mm,width=1.3mm]}}]
+% input
+\node[hdr] at (1.25,2.62) {Street photo};
+\node[anchor=south west, inner sep=0pt] (photo) at (0,0) {\includegraphics[width=2.5cm]{figures/overview_photo.jpg}};
+% models
+\node[hdr] at (5.9,2.62) {Four classifiers (\S\ref{sec:approach})};
+\foreach \y/\t in {2.22/CNN trained from scratch, 1.54/Frozen encoder + linear classifier,
+                   0.86/Zero-shot StreetCLIP, 0.18/Fine-tuned StreetCLIP}
+  {\node[model] at (5.9,\y) {\t};
+   \draw[ar] (3.0,\y) -- (3.4,\y);
+   \draw[ln] (8.4,\y) -- (8.8,\y);}
+\draw[ln] (2.5,1.25) -- (3.0,1.25);
+\draw[ln] (3.0,0.18) -- (3.0,2.22);
+\draw[ln] (8.8,0.18) -- (8.8,2.22);
+% outputs
+\node[hdr] at (12.3,2.62) {Outputs (\S\ref{sec:experiments})};
+\draw[ln] (8.8,1.20) -- (9.2,1.20);
+\fill[black!65] (9.2,1.20) circle (0.035);
+\draw[ar] (9.2,1.20) |- (9.55,1.90);
+\foreach \c/\p/\y/\s in {PT/0.914/2.22/100, TR/0.075/1.90/40, ES/0.011/1.58/40}
+  {\node[anchor=east] at (10.15,\y) {\c};
+   \fill[seriesblue!\s] (10.2,\y-0.1) rectangle ++({1.7*\p},0.2);
+   \node[anchor=west, text=black!65] at ({10.23+1.7*\p},\y) {\p};}
+\node[anchor=north, text=black!65] at (11.1,1.38) {country probabilities};
+\draw[ar] (9.2,1.20) |- node[below, text=black!65, pos=0.75] {which clues?} (12.9,0.45);
+\node[anchor=south west, inner sep=0pt] (cam) at (13.0,0) {\includegraphics[width=2.5cm]{figures/overview_cam.jpg}};
+\node[anchor=north, text=black!65] at (cam.south) {Grad-CAM};
+\end{tikzpicture}
+\caption{Overview: four classifiers predict the country of a street photo, and we analyse the clues they
+use. Right: output of the fine-tuned StreetCLIP on a Portuguese test photo (Mapillary, CC BY-SA 4.0).}
+\label{fig:overview}
+\end{figure*}
+
+% =====================================================================
+\section{Related work}
+\label{sec:related}
+\textbf{Geolocation as classification.} Im2GPS~\cite{im2gps} located a photo by retrieving similar
+geotagged photos. PlaNet~\cite{planet} turned the problem into a classification over geographic cells,
+which is the form we use, with countries as cells.
+
+\textbf{CLIP and StreetCLIP.} CLIP~\cite{clip} trains an image encoder and a text encoder on 400\,M
+image--caption pairs, so that matching pairs get similar embeddings. A photo can then be classified without
+any training (\emph{zero-shot}) by comparing its embedding with those of short texts, such as country names.
+StreetCLIP~\cite{streetclip} continues this pretraining from CLIP ViT-L/14~\cite{vit} on 1.1\,M Street View
+photos of 101 countries, with captions generated from their location (``A Street View photo close to the
+town of \{city\} in the region of \{region\} in \{country\}''). Its authors report a zero-shot accuracy at the
+country scale (750\,km) 1.3 points above CLIP's on IM2GPS3K. PIGEON~\cite{pigeon} builds on CLIP with geographic cells,
+multi-task heads and retrieval. With four-image panoramas, it finds the country of 92.0\% of 5,000 Street
+View locations and beats top players. In its ablation, the panorama is worth 12.9 points and the multi-task
+heads (climate, elevation, population, \dots) only 0.06, a result we meet again in \cref{sec:injection}.
+
+\textbf{OpenStreetView-5M}~\cite{osv5m} is the dataset we use: 4.9\,M training and 210\,k test photos,
+crowd-sourced on Mapillary. No test photo lies within 1\,km of a training photo or in the same capture
+sequence. On its test set, with 222 countries as classes, the best reported country accuracy is 73.4\%
+(nearest-neighbour retrieval on StreetCLIP features), StreetCLIP zero-shot reaches 38.4\%, and 80 human
+annotators 12.2\% (48.9\% for the continent, on 50 images). These numbers are not directly comparable with ours, which concern 16
+balanced countries and a subsample of the same test set.
+
+\textbf{What models use.} Doersch \etal~\cite{paris} found the visual elements that make Paris look like
+Paris. We combine three standard tools. Occlusion~\cite{zeiler} hides part of the input and measures the
+accuracy lost. Grad-CAM~\cite{gradcam} maps the gradient of a class score back onto the image. Linear
+probes~\cite{probes} test which information a representation contains.
+
+% =====================================================================
+\section{Data and protocol}
+\label{sec:data}
+\textbf{Choosing the countries.} OSV-5M covers 225 countries, most of them with few photos. We kept the 38
+with at least 10,000 training and 500 test photos, enough for training sets of up to 10,000 photos per
+country and a test set of 500. Since 15 of these 38 are European, we chose 16 by hand, with four aims.
+(i)~Every inhabited continent is present: US, CA, MX, BR, AR, GB, FR, ES, PT, RU, TR, JP, TH, AU, NZ, ZA.
+(ii)~The set contains pairs that players find hard: neighbours with similar roads and landscapes
+(US/Canada, Spain/Portugal, Australia/New Zealand) and countries that share a language across continents
+(Spain, Mexico and Argentina, or Portugal and Brazil). (iii)~Four scripts (Latin, Cyrillic, Japanese, Thai)
+leave room for a language clue. (iv)~Six countries drive on the left (GB, JP, TH, AU, NZ, ZA), enough to
+study the driving side. We left out countries whose photos concentrate in a small area (in Peru, a quarter
+of them fall in a single cell of the OSV-5M grid), and replaced Poland by New Zealand, to reduce the weight
+of Europe and to create the Australia/New Zealand pair.\footnote{Data: \url{https://huggingface.co/datasets/osv5m/osv5m}. The scripts that rebuild every set (fixed seed) are in the code repository.} The photos are crowd-sourced dashcam and phone
+pictures, 512\,px high, under CC BY-SA 4.0. Many show a car hood, reflections or overlaid text, and we kept
+them without any quality filter, so that the results describe the data as they are.
+
+\textbf{Splits.} Nearby photos look alike, so a validation set drawn at random among the
+training photos overestimates accuracy~\cite{spatialcv}. Drawn naively from the official train split, half
+of our validation photos would have a training photo within 100\,m, and 89\% would share a \emph{capture
+sequence} (a continuous series of photos by one contributor) with training. We therefore drew 500
+validation photos per country and removed from the training pool every photo within 1\,km of one of them
+or in the same sequence, the rule OSV-5M applies between its train and test splits. The \emph{test set} is
+500 photos per country from the official test split, used once, at the very end. The training sets are
+drawn with a fixed seed and balanced: P1 has 1,000 photos per country and P2 has 2,000 (P2 contains P1).
+P1 serves the CNNs and the comparison of frozen encoders, P2 the final StreetCLIP models. The CNNs stay on P1
+by design: their study compares training choices with the data fixed, and the 16,000 photos of P2 outside
+P1 are kept as photos they never saw for \cref{sec:injection}. A
+\emph{proportional} set of the same size as P1, which follows the countries' frequency in OSV-5M, serves
+the balancing study.
+
+\textbf{Protocol.} Every choice (model, hyperparameter, configuration) is made on validation, and the
+results of \cref{sec:experiments} are on validation except in \cref{sec:main,sec:gap} and the examples
+of \cref{fig:overview,fig:gradcam}. The six models of
+\cref{tab:main}, and the main model among them, were declared before the single test run, so that the test
+result is not itself the outcome of a selection. We report accuracy, which is the game's score since every
+country is equally likely, together with top-3 accuracy, macro-F1 and per-country accuracy. A 95\% Wilson
+interval is about $\pm0.7$ points at 90\% on 8,000 photos. To compare two models, we use the exact McNemar
+test~\cite{mcnemar}: since both are evaluated on the same photos, it looks only at the photos where they
+disagree, which makes it more sensitive than comparing two intervals.
+
+% =====================================================================
+\section{Approach}
+\label{sec:approach}
+\textbf{CNN from scratch} (\cref{fig:cnn}). As a baseline that learns everything from our photos, we train
+a small CNN. Each of its four blocks applies two $3\times3$ convolutions, each followed by batch
+normalisation (BN)~\cite{batchnorm} and a ReLU, then halves the resolution:
+\begin{equation}
+B(x)=\mathrm{MaxPool}_{2\times2}\big(\phi(W_2*\phi(W_1*x))\big),
+\end{equation}
+with $\phi=\mathrm{ReLU}\circ\mathrm{BN}$. Shared convolution weights detect a pattern, such as a lane
+marking, wherever it appears, and BN keeps the activations in a stable range, which allows a higher learning
+rate. After the four blocks (32 to 256 channels), global average pooling keeps one number per channel, so the classifier
+has only $256\times16$ weights, and dropout~\cite{dropout} ($p=0.3$) sets features to zero at random during
+training, against overfitting. The network (1.18\,M parameters) outputs 16 scores $s(x)$, turned into
+probabilities by a softmax, $p(c\mid x)=e^{s_c(x)}/\sum_{c'}e^{s_{c'}(x)}$, and is trained to minimise the
+cross-entropy $-\log p(y\mid x)$ of the true country $y$.
+
+We use AdamW~\cite{adamw}, which, unlike Adam with an $L_2$ term, applies the weight decay directly to the
+weights, so that Adam's per-parameter step scaling does not weaken it. The learning rate ($10^{-3}$)
+decreases to zero along a cosine over 30 epochs (weight decay 0.05, batch 64). Photos are resized to
+256\,px and cropped to $224\times224$ (random crop and colour jitter in training). A square crop removes
+the aspect ratio, which differs between the splits and could otherwise act as a shortcut. We never flip
+photos horizontally, because a flip swaps the driving side.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\tiny]
+% PlotNeuralNet-style layers: \slab[options]{x}{width}{height}{depth}{colour}; depth drawn obliquely
+\newcommand{\slab}[6][]{%
+  \pgfmathsetmacro\dx{0.32*#5}\pgfmathsetmacro\dy{0.24*#5}
+  \begin{scope}[#1]
+  \filldraw[draw=black!55, line width=0.25pt, fill=#6] ({#2},{-#4/2}) rectangle ++(#3,#4);
+  \filldraw[draw=black!55, line width=0.25pt, fill=#6!55!white]
+    ({#2},{#4/2}) -- ++(\dx,\dy) -- ++(#3,0) -- ++(-\dx,-\dy) -- cycle;
+  \filldraw[draw=black!55, line width=0.25pt, fill=#6!80!black]
+    ({#2+#3},{-#4/2}) -- ++(\dx,\dy) -- ++(0,#4) -- ++(-\dx,-\dy) -- cycle;
+  \end{scope}}
+% one block: two conv slabs (conv+BN, then a darker ReLU band) and a semi-transparent pooling slab
+\newcommand{\block}[4]{% x, width of one conv, height = depth (resolution), name
+  \slab{#1}{0.65*#2}{#3}{#3}{convc}\slab{#1+0.65*#2}{0.35*#2}{#3}{#3}{reluc}
+  \slab{#1+#2}{0.65*#2}{#3}{#3}{convc}\slab{#1+1.65*#2}{0.35*#2}{#3}{#3}{reluc}
+  \slab[fill opacity=0.45]{#1+2*#2}{0.05}{#3}{#3}{poolc}
+  \coordinate (#4w) at ({#1},0);
+  \coordinate (#4e) at ({#1+2*#2+0.05+0.32*#3},0);}
+\tikzset{ar/.style={-{Stealth[length=1.2mm]}, black!60, line width=0.5pt},
+  dim/.style={text=black!70, inner sep=1pt}}
+\node[anchor=west, inner sep=0pt] (img) at (0,0) {\includegraphics[height=1.15cm]{figures/overview_photo.jpg}};
+\node[dim, anchor=north] at (img.south) {$224{\times}224{\times}3$};
+\block{1.45}{0.08}{1.45}{b1}
+\block{2.55}{0.11}{1.05}{b2}
+\block{3.52}{0.15}{0.76}{b3}
+\block{4.42}{0.20}{0.55}{b4}
+\foreach \x/\h/\c/\r in {1.45/1.45/32/224, 2.55/1.05/64/112, 3.52/0.76/128/56, 4.42/0.55/256/28}
+  {\node[dim, anchor=north] at ({\x+0.1},{-\h/2}) {\c};
+   \node[dim, anchor=south, rotate=90] at ({\x},{-0.27*\h}) {\r};}
+\draw[ar] (img.east) -- (b1w);
+\draw[ar] (b1e) -- (b2w); \draw[ar] (b2e) -- (b3w); \draw[ar] (b3e) -- (b4w);
+% GAP, dropout + linear, softmax
+\slab{5.62}{0.06}{1.10}{0.10}{fcc}\node[dim, anchor=north] at (5.65,-0.55) {256};
+\draw[ar] (b4e) -- node[above, dim] {GAP} (5.62,0);
+\slab{6.22}{0.06}{0.42}{0.10}{fcc}\node[dim, anchor=north] at (6.25,-0.55) {16};
+\draw[ar] (5.71,0) -- (6.22,0);
+\slab{6.62}{0.06}{0.42}{0.10}{smc}
+\draw[ar] (6.31,0) -- (6.62,0);
+\node[anchor=west, inner sep=1pt] at (6.73,0) {\scriptsize$p(c\mid x)$};
+% legend
+\foreach \c/\t/\x in {convc/conv $3{\times}3$ + BN/0.25, reluc/ReLU/1.95, poolc/max-pool $2{\times}2$/2.85,
+                       fcc/dropout + linear/4.55, smc/softmax/6.25}
+  {\filldraw[draw=black!55, line width=0.25pt, fill=\c] (\x,-1.20) rectangle ++(0.14,0.14);
+   \node[anchor=west, dim] at (\x+0.16,-1.13) {\t};}
+\end{tikzpicture}
+\caption{The CNN trained from scratch, with the input resolution (left) and channels (below) of each block.
+GAP: global average pooling.}
+\label{fig:cnn}
+\end{figure}
+
+\textbf{Frozen encoder and linear classifier.} To measure how much a pretrained representation already
+contains, we keep the encoder fixed and train only a linear classifier on its output $z=f(x)$, a
+\emph{linear probe}. The embeddings are computed once, and training takes seconds. We compare
+EfficientNet-B0~\cite{efficientnet} pretrained on ImageNet (1280 dimensions), the original CLIP ViT-L/14 at
+336\,px~\cite{clip} and StreetCLIP (768 each). Each dimension is standardised, $\tilde z=(z-m)/\sigma$, so
+that a single penalty suits all of them, and a multinomial logistic regression (a softmax over the 16
+countries) is trained:
+\begin{gather}
+p_{W,b}(c\mid\tilde z)=\frac{\exp(w_c^\top\tilde z+b_c)}{\sum_{c'}\exp(w_{c'}^\top\tilde z+b_{c'})},\nonumber\\
+\min_{W,b}\;\tfrac12\lVert W\rVert_2^2-C\sum_i\log p_{W,b}(y_i\mid\tilde z_i).
+\label{eq:probe}
+\end{gather}
+The $L_2$ penalty limits overfitting, and $C$, which sets its strength, is chosen on validation among seven values from $10^{-3}$ to 1 ($C=0.01$ for StreetCLIP). The problem is convex, so it
+has a single optimum and training is deterministic.
+
+\textbf{Zero-shot.} With $t_c$ the text embedding of the country's name (no prompt tuning) and $\tau$ CLIP's
+learned temperature, $p(c\mid x)\propto\exp(\tau\cos(z,t_c))$. It uses none of our photos and measures what
+pretraining alone knows.
+
+\textbf{Partial fine-tuning.} To adapt StreetCLIP to our countries on a single 10\,GB GPU, we train only
+the last $k$ of its 24 transformer blocks, its projection and a linear head (51\,M of 304\,M parameters for
+$k=4$). The last blocks are the most specific to the pretraining task, so they are the ones worth
+adapting. A randomly initialised head would send large, random gradients into the pretrained blocks at the
+start and distort their features. Following LP-FT~\cite{lpft} (linear probing, then fine-tuning), the head
+therefore starts from the linear classifier of \cref{eq:probe}, with the standardisation folded into its
+weights ($W'=W\,\mathrm{diag}(1/\sigma)$, $b'=b-W'm$), so that training starts exactly at the linear
+classifier's accuracy. For the same reason, the backbone gets a lower learning rate than the head
+($10^{-5}$ or $3\cdot10^{-5}$, against $10^{-4}$), and the schedule starts with a warm-up before a cosine
+decay (AdamW, batch 32, 5 epochs, mixed precision to save memory).
+
+\textbf{Prior correction.} Trained on proportional data, a classifier learns the countries' frequencies,
+which are wrong for a game where every country is equally likely. It estimates
+$p_\text{train}(c\mid x)\propto p(x\mid c)\,p_\text{train}(c)$, so by Bayes' rule the scores are corrected
+without retraining by $s'_c=s_c-\log p_\text{train}(c)$~\cite{saerens}.
+
+\textbf{Clue analysis.} We combine mirroring, occlusion~\cite{zeiler}, Grad-CAM~\cite{gradcam} and probing~\cite{probes} (\cref{tab:methods}), because a model can look at a region it
+does not need, or need a region it barely looks at.
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lll}
+\toprule
+Method & Question & Measure\\
+\midrule
+Mirror & Left/right asymmetries? & errors to the other side\\
+Occlusion & Which regions are needed? & accuracy drop when hidden\\
+Grad-CAM & Where does it look? & enrichment $E_g$\\
+Probing & What does it encode? & climate, land cover accuracy\\
+\bottomrule
+\end{tabular}
+\caption{The four clue-analysis methods.}
+\label{tab:methods}
+\end{table}
+ Regions come from Mask2Former~\cite{mask2former}
+trained on Mapillary Vistas~\cite{vistas}, which segments each photo into 9 clue groups
+(\cref{fig:occlusion}). For occlusion, a group is painted with the mean colour of the validation photos, on
+the photos where it covers more than 0.5\% of the square the model sees. Since painting itself can harm the
+prediction, an \emph{area-matched control} paints as many pixels in random blocks outside the group, which
+is meaningful for small groups only. For Grad-CAM, with $h_g$ the share of the heatmap on group $g$ and $r_g$
+the group's share of the square, $E_g=\bar h_g/\bar r_g$ exceeds 1 when a model looks at a group more than
+its size explains. For StreetCLIP, a ViT, the map is computed on the $24\times24$ patch tokens entering the
+last block, with the few high-norm artifact tokens of large ViTs~\cite{registers} set to zero. Probes reuse \cref{eq:probe}
+to predict the K\"oppen--Geiger climate zone and the land cover class of the location (from OSV-5M),
+against the most frequent value of the photo's true country.
+
+\textbf{Clue injection.} If a model misses a clue, does giving it help?
+(a)~\emph{Oracle}: the true value $a$ of an attribute (one-hot) is appended to the embedding, $[\tilde
+z;a]$, and \cref{eq:probe} is retrained on photos the model never saw (the 16,000 photos of P2 outside P1
+for the CNN, all of P2 for frozen StreetCLIP). This is an optimistic estimate of what a perfect detector of
+the clue could add to a linear classifier, not a usable model.
+(b)~\emph{Multi-task learning}~\cite{caruana}: to make the model learn the clue from the photo itself,
+linear heads predict climate and land cover from the embedding during training, with the loss
+$\mathcal{L}=\mathrm{CE}_\text{country}+\lambda(\mathrm{CE}_\text{climate}+\mathrm{CE}_\text{land cover})$
+and $\lambda=0.5$ fixed in advance. The heads are dropped at test time.
+(c)~\emph{Text}: the language of signs is a strong clue for players, so we planned an OCR-based clue for
+Spain and Portugal, the hardest pair. Before building it, we measured with EasyOCR~\cite{easyocr} how often
+the photos contain readable text, against a threshold fixed beforehand.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/occlusion_example.jpg}
+\caption{Occlusion on a validation photo: (a) the square StreetCLIP sees, (b) the 9 clue groups, (c) vegetation and terrain
+hidden, (d) area-matched control (Mapillary, CC BY-SA 4.0).}
+\label{fig:occlusion}
+\end{figure*}
+
+{
+\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{main}
+}
+
+\end{document}

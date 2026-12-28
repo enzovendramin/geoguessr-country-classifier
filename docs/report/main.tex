@@ -362,6 +362,336 @@ hidden, (d) area-matched control (Mapillary, CC BY-SA 4.0).}
 \label{fig:occlusion}
 \end{figure*}
 
+% =====================================================================
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Main results on the test set}
+\label{sec:main}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{The six pre-declared models on the 8,000 test photos (95\% Wilson interval), with their
+validation accuracy and the difference (before rounding).}
+\label{tab:main}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Val. & Test & $\Delta$ & Top-3 & F1\\
+\midrule
+CNN from scratch, baseline (P1) & 47.8 & 45.9 {\scriptsize[44.8, 46.9]} & $-2.0$ & 71.6 & .449\\
+CNN from scratch, tuned (P1) & 62.4 & 61.0 {\scriptsize[59.9, 62.1]} & $-1.4$ & 81.9 & .606\\
+Frozen EfficientNet-B0 + linear (P1) & 45.8 & 42.5 {\scriptsize[41.4, 43.6]} & $-3.3$ & 67.7 & .415\\
+Zero-shot StreetCLIP & 84.3 & 83.1 {\scriptsize[82.2, 83.9]} & $-1.3$ & 96.4 & .830\\
+Frozen StreetCLIP + linear (P2) & 91.4 & 87.7 {\scriptsize[87.0, 88.4]} & $-3.7$ & 98.1 & .877\\
+\textbf{Fine-tuned StreetCLIP (P2)} & \textbf{93.4} & \textbf{90.3} {\scriptsize[89.6, 90.9]} & $-3.2$ & \textbf{98.4} & \textbf{.902}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\Cref{tab:main} answers Q1 on the test set. The ranking is the same on validation and test. A linear
+classifier on frozen StreetCLIP adds 4.6 points to zero-shot (675 test photos fixed, 304 broken), and
+fine-tuning adds 2.6 more (412 fixed, 208 broken). Both gains are significant (McNemar $p<10^{-6}$),
+although each model is a single training run and these tests do not cover training randomness.
+
+\textbf{Pretraining.} Frozen ImageNet EfficientNet-B0 features are below the small CNN, while StreetCLIP
+reaches 83.1\% without being trained on our photos. The two differ in size, architecture and pretraining at
+once. To isolate the geolocation pretraining, we evaluated on validation the original CLIP ViT-L/14,
+StreetCLIP's starting point (it was not among the pre-declared test models): \clipzs\% zero-shot and
+\clipprobe\% with a linear classifier on P1, against 84.3\% and 90.7\% for StreetCLIP. Neither difference
+is significant (McNemar $p=0.40$ and $0.48$). On these 16 countries, StreetCLIP's geolocation pretraining
+therefore adds nothing measurable to frozen features, consistent with the small gains over CLIP at the
+country scale reported by its authors (+1.3 and +3.0 points)~\cite{streetclip}. The gap to EfficientNet-B0 comes from CLIP's large-scale
+image--text pretraining and model size, which we do not separate further.
+
+\textbf{Errors.} Of the fine-tuned model's 780 test errors, 75\% stay between countries with the same
+driving side (56\% would if each error went to a random other country). The most frequent pairs are Spain--Portugal (108),
+US--Canada (66), Spain--France (44) and the Brazil--Mexico--Argentina trio (100) (\cref{fig:confusion}).
+Per country, test accuracy ranges from 80.2\% (ES) and 81.4\% (AR) to 97.2\% (AU). Fine-tuning helps
+most where the frozen model is weakest (test: PT $+7.0$, AR $+7.2$, ES $+5.4$). Zero-shot is weakest on
+Portugal and Spain (59 and 64\%).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{figures/confusion_test.pdf}
+\caption{Confusion matrix of the fine-tuned StreetCLIP on test (row-normalised \%, values below 1.5 hidden).}
+\label{fig:confusion}
+\end{figure}
+
+\subsection{Balancing and amount of data}
+\label{sec:amount}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Balancing (validation, mean $\pm$ std.\ over three draws of 16,000 photos).}
+\label{tab:balancing}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrr}
+\toprule
+Training set & Frozen StreetCLIP + linear & CNN from scratch\\
+\midrule
+Proportional (42\% US) & 87.9 $\pm$ 0.2 & 31.5 $\pm$ 1.7\\
+Proportional + prior correction & 89.9 $\pm$ 0.2 & 41.7 $\pm$ 2.1\\
+Balanced (P1-size draws) & \textbf{90.7 $\pm$ 0.1} & \textbf{47.6 $\pm$ 0.7}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\Cref{tab:balancing} compares proportional and balanced training with the same budget. Trained on
+proportional data, the CNN recognises 91\% of the US photos but none of the Canadian, Mexican or
+Portuguese ones. The prior correction removes most of this bias, but not all. We attribute the remaining
+loss (0.8 points for StreetCLIP, 5.9 for the CNN) to seeing few examples of the rare countries, which
+matters more when the features themselves are learned from the data. All later models use balanced data.
+
+For frozen StreetCLIP + linear classifier, accuracy grows roughly linearly with the logarithm of the number
+of photos per country (\cref{fig:learning}): 10 photos per country are \emph{worse} than zero-shot (82.0
+vs 84.3\%), 50 are better (87.3\%), then each doubling adds about 0.7 points (90.7\% at 1,000, 91.4\% at
+2,000). Fine-tuning on 2,000 photos (93.4\%) exceeds what this trend predicts for 10,000 photos per country
+(about 93\%).
+
+\begin{figure}[b]
+\centering
+\begin{tikzpicture}
+\begin{axis}[cleanaxis, xmode=log, log basis x=10, width=0.95\columnwidth, height=3.7cm,
+  xmin=6, xmax=3600, ymin=80, ymax=95, xtick={10,50,200,1000,2000}, xticklabels={10,50,200,1000,2000},
+  ymajorgrids, xlabel={Training photos per country (log scale)}, ylabel={Validation accuracy (\%)}]
+\addplot[gridgray!70!inkmuted,dashed,line width=0.8pt,domain=6:3600,samples=2] {84.3};
+\node[font=\scriptsize,color=inkmuted,anchor=north west] at (axis cs:60,84.2) {zero-shot StreetCLIP (84.3)};
+\addplot[seriesblue,line width=1.2pt,mark=*,mark size=1.6pt,error bars/.cd,y dir=both,y explicit]
+  coordinates {(10,82.0) +- (0,1.7) (50,87.3) +- (0,0.3) (200,89.1) +- (0,0.1) (1000,90.7) +- (0,0.1) (2000,91.4) +- (0,0)};
+\node[font=\scriptsize,color=seriesblue,anchor=north west] at (axis cs:230,88.9) {frozen + linear};
+\addplot[only marks,mark=square*,mark size=2pt,color=seriesorange] coordinates {(2000,93.4)};
+\node[font=\scriptsize,anchor=east,color=seriesorange] at (axis cs:1800,93.4) {fine-tuned};
+\end{axis}
+\end{tikzpicture}
+\caption{StreetCLIP: validation accuracy vs.\ training photos per country (mean $\pm$ std.\ over three draws).}
+\label{fig:learning}
+\end{figure}
+
+\subsection{Training choices of the CNN}
+\label{sec:cnn}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[cleanaxis, xbar, bar width=6pt, bar shift=0pt, width=0.80\columnwidth, height=5.2cm,
+  xmin=-12.5, xmax=14.5, xmajorgrids, y dir=reverse,
+  symbolic y coords={oc,lrlow,dzero,bfive,bsbig,nocj,lrhigh,const,bssmall,dhalf,flip,bthree,nobn},
+  ytick={oc,lrlow,dzero,bfive,bsbig,nocj,lrhigh,const,bssmall,dhalf,flip,bthree,nobn},
+  y tick label style={font=\scriptsize,color=black},
+  yticklabels={One-cycle schedule,Learning rate $3\cdot10^{-4}$,Dropout 0,5 blocks (+512 ch.),
+    Batch size 128,No colour jitter,Learning rate $3\cdot10^{-3}$,Constant learning rate,Batch size 32,
+    Dropout 0.5,Horizontal flips,3 blocks (32--128 ch.),No BatchNorm},
+  enlarge y limits=0.05, xlabel={Validation accuracy difference (points; baseline 47.8\%)},
+  nodes near coords, nodes near coords style={font=\scriptsize,color=black}, point meta=explicit symbolic]
+\fill[bandgray] ([yshift=5pt]axis cs:-1.4,oc) rectangle ([yshift=-5pt]axis cs:1.4,nobn);
+\addplot[fill=seriesblue,draw=none,every node near coord/.append style={anchor=west}] coordinates {
+  (10.2,oc) [+10.2] (4.9,lrlow) [+4.9] (3.1,dzero) [+3.1] (2.8,bfive) [+2.8]
+  (1.9,bsbig) [+1.9] (1.8,nocj) [+1.8] (0.2,lrhigh) [+0.2]};
+\addplot[fill=seriesred,draw=none,every node near coord/.append style={anchor=east}] coordinates {
+  (-1.2,const) [$-$1.2] (-1.7,bssmall) [$-$1.7] (-3.0,dhalf) [$-$3.0] (-5.2,flip) [$-$5.2] (-8.8,bthree) [$-$8.8]};
+\addplot[fill=seriesred,draw=none] coordinates {(-12.5,nobn) [ ]};
+\node[font=\scriptsize,anchor=west] at (axis cs:0.3,nobn) {$-$38.6 (does not train)};
+\draw[white,line width=1.2pt] ([xshift=-2pt,yshift=-4pt]axis cs:-11.2,nobn) -- ++(3pt,8pt) ([xshift=1pt,yshift=-4pt]axis cs:-11.2,nobn) -- ++(3pt,8pt);
+\end{axis}
+\end{tikzpicture}
+\caption{CNN training choices, one change at a time (validation). Grey band: $\pm1.4$ points, two std.\ of the
+baseline over 3 seeds.}
+\label{fig:ablations}
+\end{figure}
+
+\Cref{fig:ablations} changes one option of the baseline at a time. The baseline \textbf{underfits}: its
+training accuracy stays at its validation accuracy (\cref{fig:curves}). Most results are consistent with
+this: removing regularisation or adding capacity helps (no dropout, 5 blocks, larger batches, no colour
+jitter), and adding regularisation (dropout 0.5, batch size 32) or removing capacity hurts (3 blocks). Changes below about
+1.5 points are within seed noise. The \textbf{one-cycle schedule}~\cite{onecycle} (learning rate rising
+for the first 30\% of the steps, then annealed to almost zero) adds 10.2 points, the largest effect. A
+lower peak learning rate with cosine decay also helps (+4.9), while a higher one changes nothing (+0.2): how
+the learning rate evolves, in particular a low rate at the start, seems to matter more than its peak. Without BatchNorm the loss stays at $\ln16$: the network does not train at this
+learning rate. Combining one-cycle and no dropout gives 59.6\% in 30 epochs and 62.4\% in 60 epochs, the
+\emph{tuned CNN}. The options were not combined further, so interactions are not explored. At its best
+epoch the tuned CNN fits 91.6\% of its training photos (\cref{fig:curves}): the 29-point gap suggests it
+is now limited by the amount of data, the natural next step for it.
+
+\begin{figure}[b]
+\centering
+\begin{tikzpicture}
+\begin{axis}[cleanaxis, width=0.95\columnwidth, height=3.8cm, xmin=0, xmax=61, ymin=0, ymax=100,
+  xlabel={Epoch}, ylabel={Accuracy (\%)}, ymajorgrids, unbounded coords=jump,
+  legend style={font=\scriptsize,draw=none,fill=white,fill opacity=0.85,text opacity=1,at={(0.98,0.04)},anchor=south east,row sep=-2pt},
+  legend cell align=left]
+\addplot[inkmuted,line width=1pt] table[x=epoch,y=base_val,col sep=comma]{figures/curves.csv};
+\addlegendentry{baseline}
+\addplot[seriesblue,line width=1pt] table[x=epoch,y=oc_val,col sep=comma]{figures/curves.csv};
+\addlegendentry{one-cycle}
+\addplot[seriesorange,line width=1pt] table[x=epoch,y=tuned_val,col sep=comma]{figures/curves.csv};
+\addlegendentry{tuned}
+\addplot[inkmuted,line width=0.8pt,dashed,forget plot] table[x=epoch,y=base_train,col sep=comma]{figures/curves.csv};
+\addplot[seriesblue,line width=0.8pt,dashed,forget plot] table[x=epoch,y=oc_train,col sep=comma]{figures/curves.csv};
+\addplot[seriesorange,line width=0.8pt,dashed,forget plot] table[x=epoch,y=tuned_train,col sep=comma]{figures/curves.csv};
+\end{axis}
+\end{tikzpicture}
+\caption{CNN training curves: validation (solid) and training (dashed, measured in training mode) accuracy.}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Horizontal flips} as training augmentation cost 5.2 points, but not in the way a regulariser would.
+Compared with dropout 0.5, which loses 3.0 points, flips raise the errors towards countries with the
+other driving side to 2,184 photos (1,617 with dropout 0.5, about 1,500 for the baseline, +44\%), while the
+errors within the same driving side decrease (2,408 vs 2,799). The CNN therefore
+uses left/right asymmetries of the scene, including the driving side.
+
+\subsection{Fine-tuning StreetCLIP}
+\label{sec:finetune}
+Three configurations trained on P2 for 5 epochs from the linear classifier (91.4\%), with 4 or 6 blocks and
+a backbone learning rate of $10^{-5}$ or $3\cdot10^{-5}$, reach 93.2--93.4\%, a spread below the standard
+error of one measurement (0.3 points). We keep the lightest of the best, 4 blocks at $3\cdot10^{-5}$. The
+gain comes from the hard countries (Spain $+8.2$, Portugal $+5.6$, Argentina $+5.2$ points), and the
+Spain--Portugal confusion falls from 113 to 71 photos.
+
+\subsection{Which clues do the models use?}
+\label{sec:clues}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.74\linewidth]{figures/gradcam_examples.jpg}
+\caption{Grad-CAM of the tuned CNN (top) and the fine-tuned StreetCLIP (bottom) on test photos drawn at
+random in four categories fixed beforehand. Green: right, red: wrong (Mapillary, CC BY-SA 4.0).}
+\label{fig:gradcam}
+\end{figure*}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Clue groups (validation). Area: share of the square the model sees, when present. Occlusion: accuracy drop when
+hidden (control in brackets). Last row: whole photo mirrored.}
+\label{tab:clues}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+& & \multicolumn{3}{c}{Occlusion drop} & \multicolumn{3}{c}{Enrichment $E_g$}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Group & Area & CNN & Frozen & Fine-t. & CNN & Frozen & Fine-t.\\
+\midrule
+Vegetation, terrain & 27\% & 31.3 & \textbf{29.5} & \textbf{20.9} & 1.10 & 1.55 & 1.57\\
+Road, sidewalk & 23\% & 22.5 & 9.4 & 8.0 & 1.39 & 0.97 & 1.03\\
+Sky & 37\% & 14.7 & 6.2 & 4.4 & 0.52 & 0.54 & 0.47\\
+Lane markings & 1.9\% & \textbf{14.8} (2.2) & 4.9 (5.4) & 4.7 (4.2) & \textbf{2.41} & 1.45 & 1.63\\
+Buildings & 9.8\% & 7.7 (10.7) & 8.9 (7.2) & 6.2 (5.3) & 1.25 & 1.65 & 1.79\\
+Poles & 1.5\% & 1.1 (1.6) & 4.2 (2.4) & 2.3 (2.9) & 1.27 & \textbf{1.93} & \textbf{2.09}\\
+Signs & 2.1\% & 0.7 (3.0) & 3.9 (4.1) & 1.7 (4.0) & 1.08 & 1.79 & 1.74\\
+Camera car & 12\% & 8.4 (23.2) & 2.8 (9.9) & 2.3 (7.3) & 1.29 & 0.33 & 0.20\\
+\midrule
+Mirror (whole photo) & & 16.7 & 0.5 & 0.4 & & &\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\Cref{tab:clues} gives the main measurements (vehicles, like signs, cost less than their control). Two caveats apply to the whole
+table. The grey fill is itself unlike any photo: it pushes the CNN towards Portugal and Turkey, so its drops for the large groups mix the lost clue
+and this bias, whereas StreetCLIP shifts much less (at most 15\% of its predictions towards one country).
+And the drops are in absolute points from base accuracies of 62\%, 91\% and 93\%, so we compare groups within a
+model rather than models with each other.
+\begin{itemize}[leftmargin=10pt,itemsep=1pt,topsep=2pt]
+\item \textbf{The CNN reads the road layout.} Hiding the lane markings (1.9\% of the square) costs it 14.8
+  points (27.5\% of its correct predictions on these photos), against 2.2 for the control (790 vs 238
+  photos broken by only one of the two). The markings are also where it looks most ($E=2.41$), and the
+  mirror costs it 16.7 points, in left- and right-hand countries alike.
+\item \textbf{StreetCLIP reads the landscape.} Its three large groups have similar areas, yet hiding
+  vegetation and terrain costs the frozen model 29.5 points, three times the road and five times the sky.
+\item \textbf{Attention is not reliance.} StreetCLIP looks at poles, signs and buildings 1.7--2.1 times
+  more than their size explains, yet hiding any one of them costs about as much as its control: these clues are attended to but nearly
+  redundant (poles and buildings cost the frozen model 1.8 points more than their control, an effect that
+  disappears after fine-tuning). Fine-tuning lowers the
+  dependence on every group (vegetation 29.5 $\to$ 20.9).
+\item \textbf{Mirror and driving side.} StreetCLIP predicts the correct driving side for 98.2\% of its
+  photos, yet mirroring costs it only 0.5 points: it infers the country from cues a mirror does not
+  change, so the driving side is redundant for it.
+\item \textbf{Probing.} The true country alone predicts the climate zone with 60.0\% accuracy and the land
+  cover with 39.6\%. StreetCLIP's embedding reaches 70.7\% and 63.1\%, so it also describes the place, not
+  only the country. The tuned CNN's reaches 46.4\% (below the country reference: its country recognition
+  is weak) and 50.2\% (above it).
+\end{itemize}
+
+\Cref{fig:gradcam} shows examples on test photos drawn at random within four categories fixed in advance.
+They are consistent with \cref{tab:clues}: the CNN's heatmaps include the road in two of the four photos,
+StreetCLIP's sit on hills, trees and buildings. The Spanish photo that StreetCLIP confuses with Portugal
+comes from Gran Canaria. Its heatmap highlights the mountains and houses of a volcanic island landscape
+unlike most of mainland Spain.
+
+
+\subsection{Does injecting a clue help?}
+\label{sec:injection}
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Oracle clues: true attributes appended to the embedding (validation).}
+\label{tab:oracle}
+\begin{tabular}{lrr}
+\toprule
+Classifier input & Tuned CNN & Frozen StreetCLIP\\
+\midrule
+Image only & 63.0 & 91.4\\
++ driving side & 68.7 (+5.7) & 92.3 (+0.9)\\
++ climate zone & 76.3 (+13.3) & 93.4 (+2.0)\\
++ land cover & 65.1 (+2.1) & 91.6 (+0.2)\\
++ all three & 82.9 (+19.9) & 94.3 (+2.9)\\
+\midrule
+All three, without the image & 62.9 & 62.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Oracle} (\cref{tab:oracle}). The three true attributes add 19.9 points to the CNN but only 2.9 to
+StreetCLIP, which reduces 54\% and 34\% of their errors: a clue helps most where the model has not learned
+it, and StreetCLIP has less room left. Without the image, the three attributes alone
+give 62.9\%, as much as the CNN's image, and the two together 82.9\%: they carry largely different
+information. Climate is the most useful attribute for both models, partly because it gives the country
+away (alone: 38.5\%). Land cover alone gives only 15.5\%, which explains as well as redundancy why it adds
+little to StreetCLIP.
+
+\textbf{Multi-task learning} does not transfer this gain: three CNN runs with auxiliary climate and land
+cover heads give $62.5\pm0.2\%$ against $62.3\pm0.3\%$ without (Welch $p=0.21$), and the fine-tuned
+StreetCLIP gives 93.2 vs 93.4\% (137 photos fixed, 155 broken, $p=0.32$), although its auxiliary heads
+learn their targets (climate 73.4\%). A plausible explanation is that the oracle brings information from
+the location that the photo shows only partly, while auxiliary losses can only teach what the photo shows,
+much of which the country already implies and StreetCLIP already encodes. This is consistent with PIGEON's
+ablation~\cite{pigeon}. We tried a single weight ($\lambda=0.5$) and one fine-tuning run.
+
+\textbf{Text.} EasyOCR finds readable words in 1.4\% of the Spanish and 3.0\% of the Portuguese photos, and
+in 1 of the 71 photos the fine-tuned model confuses between them, far below the 20 of 71 fixed beforehand.
+That photo is in Galician, close to Portuguese. The Spain$\to$Portugal confusions concentrate in Galicia
+(34\%, against 8\% of the Spanish photos).
+
+\subsection{Why is the test set harder?}
+\label{sec:gap}
+Every model loses 1.3 to 3.7 points from validation to test (\cref{tab:main}), the models trained on our
+photos more than zero-shot. The test photos lie farther from the training photos: the median distance to
+the nearest training photo of the same country is 3.1\,km for validation and 13.0\,km for test. OSV-5M
+removed test photos near its training photos, which thins them out in dense areas, whereas we removed
+training photos near validation photos, which keeps validation where the data are dense. Within the test
+set (\cref{fig:distance}), the advantage of the fine-tuned model over zero-shot falls from 15.5 points for
+photos 1--2\,km from a training photo to 1.3 points beyond 100\,km, and re-weighting validation to the
+test distance profile accounts for about 2 of the fine-tuned model's 3 points of gap.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[cleanaxis, width=0.95\columnwidth, height=3.8cm, ymin=70, ymax=95, xmin=0.6, xmax=6.4,
+  xtick={1,...,6}, xticklabels={1--2,2--5,5--10,10--25,25--100,$>$100},
+  ymajorgrids, xlabel={Distance to the nearest training photo (km), test photos only},
+  ylabel={Test accuracy (\%)},
+  legend style={font=\scriptsize,draw=none,fill=none,at={(0.98,0.03)},anchor=south east,row sep=-2pt},
+  legend cell align=left]
+\addplot[seriesaqua,line width=1.2pt,mark=square*,mark size=1.6pt] table[x=x,y=streetclip_ft,col sep=comma]{figures/distance_test.csv};
+\addlegendentry{fine-tuned StreetCLIP}
+\addplot[seriesblue,line width=1.2pt,mark=*,mark size=1.6pt] table[x=x,y=streetclip_frozen,col sep=comma]{figures/distance_test.csv};
+\addlegendentry{frozen StreetCLIP + linear}
+\addplot[inkmuted,line width=1.2pt,dashed,mark=triangle*,mark size=1.8pt,mark options={solid}] table[x=x,y=streetclip_zero_shot,col sep=comma]{figures/distance_test.csv};
+\addlegendentry{zero-shot StreetCLIP}
+\end{axis}
+\end{tikzpicture}
+\caption{Test accuracy by distance to the nearest training photo of the same country.}
+\label{fig:distance}
+\end{figure}
+
 {
 \small
 \bibliographystyle{ieeenat_fullname}

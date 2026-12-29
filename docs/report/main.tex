@@ -692,6 +692,28 @@ test distance profile accounts for about 2 of the fine-tuned model's 3 points of
 \label{fig:distance}
 \end{figure}
 
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+On 16 countries of OSV-5M, StreetCLIP fine-tuned from its linear classifier recognises the country of a
+single photo in 90.3\% of the test cases (98.4\% in its top 3), against 61.0\% for a CNN trained from
+scratch, and the original CLIP, frozen, matches StreetCLIP (Q1). For the CNN, the learning rate
+schedule mattered most, and balanced data matter most when features are learned from scratch. The CNN
+reads the road layout and left/right asymmetries, StreetCLIP the landscape (Q2). True clues help as inputs,
+most for the CNN, but not as auxiliary training targets (Q3). The trained models gain most over zero-shot near
+their training photos, which explains part of the gap between validation and test (Q4). A small web game, in
+which a person plays against the models on the test photos and sees their heatmaps, accompanies the code.
+
+\textbf{Limitations.} StreetCLIP's pretraining data are not public, so an overlap with OSV-5M places cannot
+be ruled out. Most ablations and the fine-tuning runs are single runs, and the results concern 16 balanced
+countries.
+
+\textbf{Future work.} Natural next steps are to extend the study to all 38 eligible countries, closer to the
+real game, to train the CNN on more photos, and to fine-tune the whole encoder. The clues that helped as oracle
+inputs, such as the climate zone and the driving side, could become detectors learned from the photo whose
+outputs feed the classifier. Finally, the web game makes a controlled comparison with human players
+possible.
+
 {
 \small
 \bibliographystyle{ieeenat_fullname}

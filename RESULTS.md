@@ -1,12 +1,12 @@
 # GeoGuessr Country Classifier — Results and comments
 
-> **Last update:** 2026-12-22  
-> This document records **measurements, experiment results and comments**. Plans, rules and decisions are in [PROJECT.md](PROJECT.md).  
+> **Last update:** 2026-12-30  
+> This document records the **measurements, experiment results and comments** of every stage, in chronological order. The final analysis is in the report ([docs/report/report.pdf](docs/report/report.pdf)).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
 ## Results panel
 
-All evaluated models. Chance level with 16 countries: 6.25%.
+All models evaluated on the validation set during development (★ = configuration kept from that stage). Test-set results (used once, 2026-12-22) are in §2.8. Chance level with 16 countries: 6.25%.
 
 | Date | Run | Model | Training data | Evaluated on | Accuracy | Top-3 | Macro-F1 | Folder |
 |---|---|---|---|---|---:|---:|---:|---|
@@ -14,7 +14,7 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-14 | Baseline V0 | CNN from scratch (1.18 M) | P1 (16,000), 30 epochs | validation | **47.8%** | **72.4%** | **0.474** | `outputs/runs/2026-11-14_baseline_cnn_p1/` |
 | 2026-11-14 | Stage 5 | Frozen EfficientNet-B0 + linear (C = 0.003) | P1 (16,000) | validation | 45.8% | 71.4% | 0.456 | `outputs/runs/2026-11-14_probe_efficientnet_b0_p1/` |
 | 2026-11-14 | Stage 5 | StreetCLIP zero-shot | none | validation | 84.3% | 97.2% | 0.842 | `outputs/runs/2026-11-14_zero_shot_streetclip/` |
-| 2026-11-14 | Stage 5 ★ | **Frozen StreetCLIP + linear (C = 0.01)**, main model | P1 (16,000) | validation | **90.7%** | **98.6%** | **0.907** | `outputs/runs/2026-11-14_probe_streetclip_p1/` |
+| 2026-11-14 | Stage 5 ★ | **Frozen StreetCLIP + linear (C = 0.01)** | P1 (16,000) | validation | **90.7%** | **98.6%** | **0.907** | `outputs/runs/2026-11-14_probe_streetclip_p1/` |
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration A (3 draws) | A (16,000, proportional) | validation | 87.9% ± 0.2 | 98.0% | 0.879 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, A + prior correction (3 draws) | A (16,000) | validation | 89.9% ± 0.2 | 98.3% | 0.899 | `outputs/stage6/` |
 | 2026-11-18 | Stage 6 | StreetCLIP + linear, configuration B (3 draws) | B (16,000, balanced) | validation | 90.7% ± 0.1 | 98.6% | 0.907 | `outputs/stage6/` |
@@ -26,7 +26,7 @@ All evaluated models. Chance level with 16 countries: 6.25%.
 | 2026-11-21 | Stage 6 | StreetCLIP + linear (C = 0.01), learning curve point | P2 (32,000) | validation | 91.4% | 98.9% | 0.914 | `outputs/runs/2026-11-21_probe_streetclip_dce_p2/` |
 | 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 4 blocks, learning rate 1e-5 (A) | P2 (32,000), 5 epochs | validation | 93.2% | 99.1% | 0.932 | `outputs/runs/2026-11-21_ft_p2_b4_lr1e-5/` |
 | 2026-11-21 | Stage 8 | StreetCLIP fine-tuned, last 6 blocks, learning rate 1e-5 (B) | P2 (32,000), 5 epochs | validation | 93.4% | 99.1% | 0.934 | `outputs/runs/2026-11-21_ft_p2_b6_lr1e-5/` |
-| 2026-11-21 | Stage 8 ★ | **StreetCLIP fine-tuned, last 4 blocks, learning rate 3e-5 (C)**, fine-tuned model of stages 9–10 | P2 (32,000), 5 epochs | validation | **93.4%** | **99.1%** | **0.934** | `outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/` |
+| 2026-11-21 | Stage 8 ★ | **StreetCLIP fine-tuned, last 4 blocks, learning rate 3e-5 (C)**, main model (stages 9–10 and test) | P2 (32,000), 5 epochs | validation | **93.4%** | **99.1%** | **0.934** | `outputs/runs/2026-11-21_ft_p2_b4_lr3e-5/` |
 | 2026-11-22 | Stage 10b | CNN from scratch, one-cycle + dropout 0, 3 training seeds (reference for the multi-task runs) | P1 (16,000), 60 epochs | validation | 62.3% ± 0.3 | 82.7% | 0.623 | `outputs/runs/2026-11-22_stage10b_summary/` |
 | 2026-11-22 | Stage 10b | CNN from scratch, same + climate and land cover auxiliary heads, 3 training seeds | P1 (16,000), 60 epochs | validation | 62.5% ± 0.2 | 82.5% | 0.626 | `outputs/runs/2026-11-22_stage10b_summary/` |
 | 2026-11-22 | Stage 10b | StreetCLIP fine-tuned (C) + climate and land cover auxiliary heads | P2 (32,000), 5 epochs | validation | 93.2% | 98.9% | 0.932 | `outputs/runs/2026-11-22_ft_p2_b4_lr3e-5_multitask/` |
@@ -193,7 +193,7 @@ Best (C = 0.01): accuracy **90.7%**, top-3 **98.6%**, macro-F1 **0.907**: **+42.
 
 ### 2.3 Stage 6 — Balancing experiment and learning curve (2026-11-18)
 
-**Setup** (protocol in PROJECT.md §2 and §4): 3 training draws per configuration (sampling seeds 42, 43, 44; seed 42 = the original P1 and `train_exp_a`), validation fixed. StreetCLIP embeddings of all draws extracted on the DCE (RTX 3080 10 GB, ~103 images/s; the seed-42 B draw gives exactly the stage 5 result, 90.7%). Linear classifier as in stage 5, C chosen on validation for every run. Mean ± standard deviation over the 3 draws. Run folders `outputs/runs/2026-11-18_probe_streetclip_dce_*`, summary in `outputs/stage6/`.
+**Setup** (protocol fixed before the runs): 3 training draws per configuration (sampling seeds 42, 43, 44; seed 42 = the original P1 and `train_exp_a`), validation fixed. StreetCLIP embeddings of all draws extracted on the DCE (RTX 3080 10 GB, ~103 images/s; the seed-42 B draw gives exactly the stage 5 result, 90.7%). Linear classifier as in stage 5, C chosen on validation for every run. Mean ± standard deviation over the 3 draws. Run folders `outputs/runs/2026-11-18_probe_streetclip_dce_*`, summary in `outputs/stage6/`.
 
 **Balancing, StreetCLIP + linear classifier (validation):**
 
@@ -252,7 +252,7 @@ Per country (accuracy, mean over the 3 draws):
 
 ### 2.4 Stage 7 — CNN ablation study (2026-11-21)
 
-**Setup** (list fixed in PROJECT.md §2): one change at a time with respect to the baseline (`configs/baseline_cnn.yaml`), all on P1 with training seed 42, 30 epochs, one run each, on the DCE (RTX 3080). The reference is the stage 6 run `cnn_b_s42` (same images, same seed). **Random variation:** the 3 B runs of stage 6 differ by ± 0.7 points (standard deviation), so differences below ~1.5 points are not conclusive. Run folders `outputs/runs/2026-11-21_abl_*/`.
+**Setup** (list fixed before the runs): one change at a time with respect to the baseline (`configs/baseline_cnn.yaml`), all on P1 with training seed 42, 30 epochs, one run each, on the DCE (RTX 3080). The reference is the stage 6 run `cnn_b_s42` (same images, same seed). **Random variation:** the 3 B runs of stage 6 differ by ± 0.7 points (standard deviation), so differences below ~1.5 points are not conclusive. Run folders `outputs/runs/2026-11-21_abl_*/`.
 
 | Change (one at a time) | Accuracy | Difference | Top-3 | Macro-F1 | Best epoch | Training accuracy |
 |---|---:|---:|---:|---:|---:|---:|
@@ -368,7 +368,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 
 ### 2.6 Stage 9 — Which clues each model uses (2026-11-22)
 
-**Code (2026-11-21; protocol in PROJECT.md §6.3):** `configs/clue_study.yaml` (run folders of the three models, segmentation model, the 9 clue groups), `src/geoguessr_classifier/clue_models.py` (the three models behind one interface, each with its own preprocessing; the frozen StreetCLIP is the stage 8 model with the P2 linear classifier folded into its head), `scripts/flip_test.py` (9.1), `scripts/segment_images.py` (9.2), `scripts/extract_embeddings.py` extended to the CNN (256 numbers after pooling) and the fine-tuned StreetCLIP (768), job `stage9_flip_segment.sbatch`.
+**Code (2026-11-21):** `configs/clue_study.yaml` (run folders of the three models, segmentation model, the 9 clue groups), `src/geoguessr_classifier/clue_models.py` (the three models behind one interface, each with its own preprocessing; the frozen StreetCLIP is the stage 8 model with the P2 linear classifier folded into its head), `scripts/flip_test.py` (9.1), `scripts/segment_images.py` (9.2), `scripts/extract_embeddings.py` extended to the CNN (256 numbers after pooling) and the fine-tuned StreetCLIP (768), job `stage9_flip_segment.sbatch`.
 
 **Laptop checks:**
 - **Loading:** the CNN embeddings of validation followed by its final layer give 62.39%, its recorded accuracy. The fine-tuned loading path was checked with a checkpoint holding the *untrained* weights (pretrained blocks + head folded from the linear classifier): it reproduces the frozen model exactly (maximum logit difference 0.0 on 16 photos). The real C checkpoint is only on the DCE.
@@ -397,7 +397,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 **Occlusion and Grad-CAM code, laptop checks (2026-11-21)** — `src/geoguessr_classifier/occlusion.py`, `scripts/occlusion_test.py` (9.3), `scripts/gradcam_groups.py` (9.4; the StreetCLIP Grad-CAM reaches the fine-tuned model through a small adapter), job `stage9_occlusion_gradcam.sbatch`. Fill colour: mean colour of the 8,000 validation photos, RGB (109, 120, 121). Checked on the 32 segmented photos above (2 per country; with 32 photos the margin is about ±15 points, so the numbers below only check the code and the method):
 - The group and control versions look as intended (rendered for two photos); areas match (e.g. road 46.7% of the square vs 46.7% for its control). When a group covers more than half of the square, the control is smaller (sky 50.8% vs 49.2%: not enough pixels outside the sky).
 - **Problem with the control for large groups.** For a large group the area-matched control must paint about the same area *outside* the group, i.e. most of the rest of the photo: frozen StreetCLIP keeps 87.5% with the sky hidden but 37.5% with its control (CNN: 53.1% vs 15.6%). The "effect" (control minus group) then only says that the rest of the photo matters more than the sky. With the control blocks placed anywhere in the square instead (group included), large controls still destroy the photo because many scattered grey blocks are themselves very disruptive (CNN: 3.1% with the sky control). For the small groups (lane markings, poles, signs, vehicles, camera car) both kinds of control give identical numbers.
-- Consequence (decided 2026-11-21, PROJECT.md §6.3): the main measure becomes the **accuracy drop when the group is hidden**, compared between groups together with their area; the control is the reference for small groups only. The scripts report all three numbers (drop of the group, drop of the control, their difference).
+- Consequence (decided 2026-11-21): the main measure becomes the **accuracy drop when the group is hidden**, compared between groups together with their area; the control is the reference for small groups only. The scripts report all three numbers (drop of the group, drop of the control, their difference).
 - Raw drops on these 32 photos (indicative only): frozen StreetCLIP 90.6% → vegetation hidden 65.6%, buildings 78.1%, road 84.4%, sky 87.5%, camera car 90.6%; CNN 62.5% → vegetation 31.2%, road 37.5%, sky 53.1%, camera car 53.1%.
 - Grad-CAM shares on the same photos (heatmap share / area share): CNN lane markings 2.5, road 1.4, camera car 1.4, sky 0.5; frozen StreetCLIP vegetation 1.6, buildings 1.5, poles 1.6, sky 0.6, camera car 0.5. Both models recover their recorded accuracy on these photos (62.5% and 90.6%, as in the occlusion run).
 - Speed on the laptop: 32 photos × 19 versions in 0.5 min for StreetCLIP; the whole set on the DCE is estimated at about 1 h for the three models.
@@ -462,7 +462,7 @@ Validation accuracy per epoch (epoch 0 = before training, i.e. the linear classi
 - **CNN (62.4%):** the road layout. It relies on lane markings (occlusion +12.6 points beyond the control, Grad-CAM 2.41) and on left/right asymmetries (flip −16.7 points), and on the camera car for Russia and Mexico. It is fragile to any grey patch, which pushes it towards Portugal and Turkey. Its embedding encodes land cover but less climate than its country recognition gives.
 - **Frozen StreetCLIP + linear (91.4%):** the landscape. Vegetation and terrain is the clue it needs most (−29.5 points when hidden), and its embedding describes climate and land cover beyond the country. It looks at poles, signs and buildings, but each is redundant. It is insensitive to the mirror and ignores the camera car.
 - **Fine-tuned StreetCLIP (93.4%):** the same clues with less dependence on each (vegetation −20.9 points; poles and buildings no longer matter alone), the same place information in its embedding, and even less attention on the camera car.
-- The dashboard shortcut suspected in stage 5 (§4) exists, but only in the CNN; the driving side is used by the CNN and redundant for StreetCLIP.
+- The dashboard shortcut suspected in stage 5 (§2.2) exists, but only in the CNN; the driving side is used by the CNN and redundant for StreetCLIP.
 
 
 ### 2.7 Stage 10 — Clue injection (2026-11-22)
@@ -539,7 +539,7 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
   - Their median longitude is −6.6°, against −3.7° for all Spanish photos; Catalonia (73 photos) has no such confusion.
   - The PT→ES confusions are spread over Portugal (33% north of 41°N, as for all Portuguese photos).
   - Many confused photos also carry little information (mostly sky, blurred, a boat's wake).
-- **Dashcam overlay text:** a camera's own text (read as "HIC OFF NU" / "HIC OFF HDR", an HDR setting) appears in 9 Portuguese photos and 1 Spanish photo. It is a possible photographer shortcut (§4), too rare here to matter for the ES/PT pair.
+- **Dashcam overlay text:** a camera's own text (read as "HIC OFF NU" / "HIC OFF HDR", an HDR setting) appears in 9 Portuguese photos and 1 Spanish photo. It is a possible photographer shortcut, too rare here to matter for the ES/PT pair.
 
 **Stage 10 summary — does injecting a clue help?**
 - **Given as an input (oracle), yes, where the model has not learned it** (10a): the true driving side, climate and land cover add 19.9 points to the CNN and 2.9 to frozen StreetCLIP; climate is the most useful. This is an upper bound that uses the photo's location, not a usable model.
@@ -550,7 +550,7 @@ Without the image, the attributes alone give: driving side 12.5% (it only splits
 
 ### 2.8 Final evaluation on the test set (2026-12-22)
 
-**TEST SET — used once.** Protocol fixed before the run (PROJECT.md §2, 2026-12-22): six pre-declared models, none retrained or changed afterwards; main model declared beforehand: fine-tuned StreetCLIP C (the selection rule: highest validation accuracy, +2.0 points over the frozen model). Script `scripts/evaluate_test.py`; run folders `outputs/runs/2026-12-22_final_evaluation_test/` and, with the same code and environment, `outputs/runs/2026-12-22_final_evaluation_val/`. All on the laptop GPU (RTX 3050). Test set: 8,000 photos from the official OSV-5M test split, 500 per country, never looked at before.
+**TEST SET — used once.** Protocol fixed before the run (2026-12-22): six pre-declared models, none retrained or changed afterwards; main model declared beforehand: fine-tuned StreetCLIP C (the selection rule: highest validation accuracy, +2.0 points over the frozen model). Script `scripts/evaluate_test.py`; run folders `outputs/runs/2026-12-22_final_evaluation_test/` and, with the same code and environment, `outputs/runs/2026-12-22_final_evaluation_val/`. All on the laptop GPU (RTX 3050). Test set: 8,000 photos from the official OSV-5M test split, 500 per country, never looked at before.
 
 **Check on validation first:** the same script on the validation photos reproduces the recorded accuracies: exactly for the three CNN/EfficientNet models; within 1–2 photos for the three StreetCLIP models (zero-shot +1, frozen +2, fine-tuned −2), all on photos whose two best scores are tied (margin 0.000–0.031, against a median margin of 3.3–10.6). Cause: half-precision rounding on a different GPU and software build (technical notes, §3); the weights are the same (embeddings of November and today: cosine similarity ≥ 0.999993).
 
@@ -632,13 +632,5 @@ Test accuracy per country (%):
 - **Stage 6 on the DCE (2026-11-18):** download of the 36,123 new training images in 15 min, all verified; the 6 training draws built on the cluster are identical to the laptop ones (same md5 once line endings are ignored: manifests written on Windows end lines with `\r\n`). The first GPU job stopped without any error message at epoch 30 of its second CNN run (`cnn_a_s42`), after the embeddings and `cnn_b_s42` had finished. The failure came inside the training loop, which A and B share, so a code error is unlikely; the most consistent explanation (hypothesis) is a temporary failure writing to the network home directory. The jobs were made resumable (finished embeddings and runs are skipped) and the 5 missing runs were submitted again; this second job finished without errors in 1 h 14.
 - **Stage 7 queue (2026-11-21):** the ablation job, submitted to the night partition (`gpu_prod_night`), did not start for 3 days: the partition stayed closed (`DOWN`) the whole time, outside its documented schedule (evenings and weekends), with no reason given in the DCE documentation. It was changed to accept either the night or the long GPU partition (`gpu_prod_long`), whichever has a free node first.
 - **GPU models on the DCE (2026-11-21):** the `sh` nodes are not all RTX 3090: every stage 6 and 7 GPU job ran on an **RTX 3080 with 10 GB** (sh00 and sh19), while the smoke test had an RTX 3090 with 24 GB (sh21). Slurm has no GPU-type feature to request, only node names. Consequence for stage 8: the fine-tuning job must fit in 10 GB of GPU memory (or target known RTX 3090 nodes by name). The P2 download (11,382 images, 523 MB) took 3.9 min with 0 failures; the P2 embeddings 5.0 min (106 images/s).
-- **Final evaluation environment (2026-12-22):** the DCE SSH gateway (`dce.metz.centralesupelec.fr`, 193.48.224.124) stopped answering on every port, while the rest of the DCE network and its web portal (Open OnDemand, 193.48.224.125) still worked; the fine-tuned C checkpoint (`best_trainable.pt`, 204,765,665 bytes) was downloaded through the portal. The Hugging Face cache had been removed from the laptop, so the StreetCLIP weights (same repository and weight file as in November) were downloaded again.
+- **Final evaluation environment (2026-12-22):** the DCE SSH gateway stopped answering, while the DCE web portal (Open OnDemand) still worked; the fine-tuned C checkpoint (`best_trainable.pt`, 204,765,665 bytes) was downloaded through the portal. The Hugging Face cache had been removed from the laptop, so the StreetCLIP weights (same repository and weight file as in November) were downloaded again.
 - **Half-precision reproducibility (2026-12-22):** StreetCLIP runs in float16 on the GPU. Recomputed on the laptop, its embeddings match those of November to cosine similarity ≥ 0.999993, but 1–4 validation photos per StreetCLIP model change their prediction, all with the two best scores tied (margin ≤ 0.031). Different GPUs (the November numbers of the P2 models come from an RTX 3080 on the DCE) and software builds choose different arithmetic kernels that round differently; bit-identical results across machines are not guaranteed in half precision. Effect: at most 2 photos (0.03 points) on a model's accuracy, far below the 95% interval (±0.6).
-
-## 4. Points for the final analysis
-
-- Check the driving-side hypothesis (flip test) and whether dashcam text overlays act as a shortcut. Dashcam overlays (2026-11-22, §2.7, 10c): one camera's text appears in 9 Portuguese and 1 Spanish validation photos; its effect was not measured. Partly answered on 2026-11-21 (§2.4): training with flipped images moves the CNN's errors to the other driving side, and StreetCLIP gets the driving side right in 97.9% of its predictions; the test-time flip test is still to do. Answered in §2.6 (stage 9): the CNN depends on left/right asymmetries, StreetCLIP is insensitive to the mirror.
-- Check the possible dashboard/hood shortcut (seen in the Grad-CAM of very confident Russia predictions). Answered in §2.6: it exists in the CNN only (Russian photos with the camera car 76.6% → 59.0% when it is hidden); the StreetCLIP models ignore it.
-- Gain from pretraining: baseline 47.8% → EfficientNet (ImageNet) 45.8% → StreetCLIP zero-shot 84.3% → StreetCLIP + linear 90.7%. Discuss domain-specific pretraining and the possible pretraining-overlap caveat.
-- Follow Portugal and the ES/PT/FR/TR group in the next models. Fine-tuning (§2.5) cuts the Spain–Portugal confusion by a third, but Spain–France and Spain–Turkey do not change. Stage 10 (§2.7): neither multi-task training nor a language clue reduces these confusions.
-- The baseline underfits: note that it was not optimized on purpose, being only the educational baseline.

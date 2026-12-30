@@ -4,7 +4,7 @@ The true driving side, climate zone or land cover class of the photo's location 
 the model's embedding, and the same linear classifier as in the probing (standardisation + logistic
 regression, C chosen on a held-out 20%) is trained with and without it. Both are evaluated on the same
 validation photos, so the difference is the most that a perfect detector of that clue could add: an upper
-bound, never a deployable model (the attributes describe the location, PROJECT.md section 2).
+bound, never a deployable model (the attributes describe the location).
 Reference: the attribute alone, without the photo, which shows how much of the country it gives away.
 
 The classifier is trained only on photos the model never saw: on its own training photos a model is

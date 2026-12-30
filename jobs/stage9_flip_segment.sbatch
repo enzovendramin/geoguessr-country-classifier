@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stage 9, first job (protocol in PROJECT.md section 6.3):
+# Stage 9, first job (results in RESULTS.md section 2.6):
 #   9.1  flip test of the three models on the validation photos (scripts/flip_test.py)
 #   9.5  embeddings of the CNN and of the fine-tuned StreetCLIP on P2 and validation, for probing
 #        (the frozen StreetCLIP embeddings already exist in outputs/embeddings/streetclip_dce/)

@@ -1,4 +1,4 @@
-# Data selection rules. Source of truth: PROJECT.md (sections 2 and 3).
+# Data selection rules (described in RESULTS.md section 1 and in the report, section 3).
 # Changing anything here invalidates previously generated manifests.
 
 seed: 42

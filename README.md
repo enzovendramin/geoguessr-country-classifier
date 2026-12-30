@@ -17,7 +17,7 @@ Deep Learning course project, CentraleSupélec (Enzo Vendramin).
 | Frozen StreetCLIP + linear classifier | 2,000 per country | 87.7% |
 | **Fine-tuned StreetCLIP (last 4 blocks)** | 2,000 per country | **90.3%** |
 
-All measurements and comments: [RESULTS.md](RESULTS.md). Plans and decisions: [PROJECT.md](PROJECT.md).
+Lab notebook with every dated measurement and comment, stage by stage: [RESULTS.md](RESULTS.md).
 
 ## Setup
 

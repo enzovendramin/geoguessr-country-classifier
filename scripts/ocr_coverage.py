@@ -6,7 +6,7 @@ EasyOCR (text detection + recognition, Latin alphabet with the Spanish and Portu
 reads every ES and PT validation photo, enlarged 2x before detection (mag_ratio) because text is small in
 512-pixel photos.
 
-Rules fixed before the results (PROJECT.md section 2):
+Rules fixed before the results:
   readable word   recognised text with at least 4 letters, confidence >= 0.5;
   readable photo  at least one readable word;
   decision        continue to the language clue only if at least 20 of the ES/PT photos confused by C

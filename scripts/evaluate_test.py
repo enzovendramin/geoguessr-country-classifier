@@ -1,4 +1,4 @@
-"""Final evaluation (protocol fixed 2026-12-22, PROJECT.md section 2): the six pre-declared models on the
+"""Final evaluation (protocol fixed 2026-12-22, before the run): the six pre-declared models on the
 test set, evaluated once, with no change to any model afterwards.
 
   cnn_v0                CNN from scratch, stage 4 baseline (P1, 30 epochs)
@@ -192,7 +192,7 @@ def main() -> None:
         plot_confusion_matrix(logits_main, labels_ref, countries, run_dir / f"confusion_matrix_{MAIN}.png",
                               f"{MODELS[MAIN][0]} — {args.manifest}")
     json.dump({"manifest": args.manifest, "images": int(len(labels_ref)), "main_model": MAIN,
-               "models": {k: MODELS[k][0] for k in args.models}, "protocol": "PROJECT.md section 2, 2026-12-22",
+               "models": {k: MODELS[k][0] for k in args.models}, "protocol": "fixed 2026-12-22, before the run",
                "results": summary.set_index("model")[["accuracy", "ci95_low", "ci95_high", "top3_accuracy",
                                                        "macro_f1"]].to_dict(orient="index"),
                "pairs": pairs},

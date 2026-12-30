@@ -1,5 +1,5 @@
 # Stage 9 (which clues each model uses): models compared, segmentation model and category groups.
-# Protocol: PROJECT.md section 6.3 (decided 2026-11-21).
+# Protocol decided 2026-11-21 (results in RESULTS.md section 2.6).
 
 # Run folders of the three models (relative to the project root).
 models:

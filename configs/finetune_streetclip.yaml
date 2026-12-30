@@ -1,4 +1,4 @@
-# Stage 8: StreetCLIP fine-tuning (approach decided 2026-11-18, PROJECT.md §2).
+# Stage 8: StreetCLIP fine-tuning (approach decided 2026-11-18).
 # Every option must be listed in scripts/finetune_streetclip.py (unknown options are rejected).
 # Single options can be changed with --set section.option=value.
 

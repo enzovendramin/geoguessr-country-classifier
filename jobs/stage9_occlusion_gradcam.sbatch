@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stage 9, second job (protocol in PROJECT.md section 6.3), after stage9_flip_segment.sbatch:
+# Stage 9, second job (results in RESULTS.md section 2.6), after stage9_flip_segment.sbatch:
 #   9.3  category occlusion of the validation photos, three models (scripts/occlusion_test.py):
 #        8,000 photos x 19 versions (original + 9 groups hidden + 9 area-matched controls)
 #   9.4  share of each model's Grad-CAM heatmap on each clue group (scripts/gradcam_groups.py)

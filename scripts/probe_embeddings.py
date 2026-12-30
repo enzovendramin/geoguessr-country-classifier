@@ -8,7 +8,7 @@ Baselines that only know the country:
                    country recognition alone gives. A probe above it reads information *within*
                    countries, i.e. the embedding describes the place, not only the country;
   country (model)  the same with the model's own predicted country.
-The attributes are never model inputs, only probing targets (PROJECT.md section 6.3).
+The attributes are never model inputs, only probing targets.
 
 Values with fewer than --min-count photos in P2 are merged into one "rare" class. C is chosen on a
 stratified 20% of P2 held out from the probe's training; the probe is then refitted on all of P2.

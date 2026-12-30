@@ -1,7 +1,7 @@
 """OSV-5M location attributes as extra training targets (stage 10b, multi-task learning).
 
 The attributes (climate zone, land cover class, ...) describe the photo's location, not the photo, so they
-are never model inputs at evaluation (PROJECT.md section 2). In multi-task training the model predicts them
+are never model inputs at evaluation. In multi-task training the model predicts them
 from the photo, next to the country, through extra output layers ("auxiliary heads"); the loss is
     country loss + weight x (sum of the auxiliary losses),
 and only the country output is evaluated.

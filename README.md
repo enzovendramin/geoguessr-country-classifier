@@ -4,7 +4,7 @@ Recognising the country of a single street photo among 16 countries of
 [OpenStreetView-5M](https://huggingface.co/datasets/osv5m/osv5m), and analysing which clues the models use.
 Deep Learning course project, CentraleSupélec (Enzo Vendramin).
 
-**Report:** [docs/report/report.pdf](docs/report/report.pdf)
+**Report:** [docs/report/Vendramin_GeoGuessr_Country_Classifier.pdf](docs/report/Vendramin_GeoGuessr_Country_Classifier.pdf)
 
 ## Results (test set, 8,000 photos, evaluated once)
 

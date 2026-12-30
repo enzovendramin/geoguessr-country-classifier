@@ -1,7 +1,7 @@
 # GeoGuessr Country Classifier — Results and comments
 
 > **Last update:** 2026-12-30  
-> This document records the **measurements, experiment results and comments** of every stage, in chronological order. The final analysis is in the report ([docs/report/report.pdf](docs/report/report.pdf)).  
+> This document records the **measurements, experiment results and comments** of every stage, in chronological order. The final analysis is in the report ([docs/report/Vendramin_GeoGuessr_Country_Classifier.pdf](docs/report/Vendramin_GeoGuessr_Country_Classifier.pdf)).  
 > **Rules:** every result is dated; **validation** and **test** results are always kept separate (the test set is only used for the final evaluation); hypotheses are explicitly marked as such.
 
 ## Results panel

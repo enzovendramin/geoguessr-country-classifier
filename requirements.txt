@@ -14,6 +14,8 @@ tqdm==4.67.3
 huggingface_hub==0.36.2
 pyarrow==23.0.1             # reads the shard index (parquet)
 transformers==4.57.6        # StreetCLIP (stage 5); <5 keeps huggingface_hub 0.x
+statsmodels==0.14.6         # Wilson intervals (final evaluation)
+easyocr==1.7.2              # text coverage check (stage 10c)
 
 # Web game (webapp/)
 fastapi==0.139.0
